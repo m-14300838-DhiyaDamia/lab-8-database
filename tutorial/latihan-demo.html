@@ -1768,7 +1768,7 @@ function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.n
    MISSION 2: SCHEMA
    ================================================================ */
 function notation(t) {
-  return `${esc((t.name || 'TABLE').toUpperCase())}(${t.cols.map(c => { let s = esc(c.name); if (c.pk) s = `<u>${s}</u>`; if (c.fk) s += '*'; return s; }).join(', ')})`;
+  return `${esc((t.name || 'TABLE').toUpperCase())}(${t.cols.map(c => { return keyMark(esc(c.name), c.pk, c.fk); }).join(', ')})`;
 }
 function renderSchema() {
   const T = S.schema.tables;
@@ -1982,7 +1982,7 @@ function renderReview() {
   const R = reviewData, d = R.detail;
   $$('#rvtabs button').forEach(b => b.classList.toggle('on', b.dataset.rv === U.rvTab));
   $('#rvtabs [data-rv="mine"]').textContent = U.rvLect ? 'Student ERD (marked)' : 'My ERD (marked)';
-  const KEYS = { mine: `<span><i style="background:${C.ok}"></i>Correct</span><span><i style="background:${C.bad}"></i>Wrong</span><span><i style="background:${C.warn}"></i>Partly right (hover for details)</span>`, model: `<span><i style="background:${C.ent}"></i>Model answer from your lecturer</span><span>Dashed oval = accepted but optional</span>`, schema: `<span><i style="background:var(--mint)"></i>Correct column</span><span><i style="background:var(--red2)"></i>Wrong column</span><span><u>Underlined</u> = PK · * = FK</span>` };
+  const KEYS = { mine: `<span><i style="background:${C.ok}"></i>Correct</span><span><i style="background:${C.bad}"></i>Wrong</span><span><i style="background:${C.warn}"></i>Partly right (hover for details)</span>`, model: `<span><i style="background:${C.ent}"></i>Model answer from your lecturer</span><span>Dashed oval = accepted but optional</span>`, schema: `<span><i style="background:var(--mint)"></i>Correct column</span><span><i style="background:var(--red2)"></i>Wrong column</span><span><u>Underline</u> = PK · <span class="fkx">dashed underline</span> = FK</span>` };
   $('#rvkey').innerHTML = KEYS[U.rvTab];
   if (U.rvTab === 'mine') $('#rvbox').innerHTML = R.erd.entities.length ? staticSVG(R.erd, { status: d }) : `<p style="padding:20px">${U.rvLect ? 'This student' : 'You'} did not draw an ERD.</p>`;
   if (U.rvTab === 'model') $('#rvbox').innerHTML = staticSVG(R.model);
@@ -1990,9 +1990,9 @@ function renderReview() {
     $('#rvbox').innerHTML = `<div style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${(R.schema.tables || []).map(t => {
       const td = d.tables[t.id] || { ok: false, hint: 'Not marked' };
       return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
-        <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = esc(c.name); if (c.pk) s = `<u>${s}</u>`; if (c.fk) s += '*'; return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
+        <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = keyMark(esc(c.name), c.pk, c.fk); return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
         ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${td.counted ? 'ok' : 'bad'}">${td.counted ? 'Counts toward marks' : 'Not counted'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
-    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div style="padding:0 18px 18px"><h3>Model relational schema</h3><ul style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${d.modelSchema.map(s => `<li>${fmtModel(s)}</li>`).join('')}</ul><p class="muted" style="font-size:13px">Underlined = primary key, * = foreign key, [ ] = optional column.</p></div>`;
+    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div style="padding:0 18px 18px"><h3>Model relational schema</h3><ul style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${d.modelSchema.map(s => `<li>${fmtModel(s)}</li>`).join('')}</ul><p class="muted" style="font-size:13px">Underline = primary key, dashed underline = foreign key, [ ] = optional column.</p></div>`;
   }
   const r = S.last.result;
   const wrongEnts = R.erd.entities.filter(e => d.entities[e.id] && !d.entities[e.id].ok);
@@ -2014,7 +2014,8 @@ function renderReview() {
     <p><b>Special elements</b></p><ul>${d.special.map(s => `<li class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '✓' : '✗'} ${esc(s.label)}</li>`).join('')}</ul>
     ${d.missingTables.length ? `<p><b>Missing tables</b></p><ul style="font-family:ui-monospace,Menlo,monospace;font-size:13px">${d.missingTables.map(x => `<li>${fmtModel(x)}</li>`).join('')}</ul>` : ''}`;
 }
-function fmtModel(s) { return esc(s).replace(/(^|[(\s,\[])_([A-Za-z0-9_]+?)_(?=[*,)\]\s]|$)/g, '$1<u>$2</u>'); }
+function keyMark(name, pk, fk) { let x = name; if (pk) x = `<u>${x}</u>`; if (fk) x = `<span class="fkx">${x}</span>`; return x; }
+function fmtModel(s) { return esc(s).replace(/(^|[(\s,\[])_([A-Za-z0-9_]+?)_(?=[*,)\]\s]|$)/g, '$1<u>$2</u>').replace(/(<u>[A-Za-z0-9_]+<\/u>|[A-Za-z0-9_]+)\*/g, '<span class="fkx">$1</span>'); }
 
 /* ================================================================
    LECTURER DASHBOARD
@@ -2114,12 +2115,12 @@ async function buildReport(r, cfg) {
   doc.setFont('courier', 'normal'); doc.setFontSize(10);
   tabs.forEach(t => {
     // TABLE(col, col*, ...) with primary keys underlined, wrapped across lines
-    const parts = [{ s: (t.name || '(no name)') + '(' }].concat(t.cols.map((c, i) => ({ s: c.name + (c.fk ? '*' : '') + (i < t.cols.length - 1 ? ', ' : ''), u: c.pk ? c.name.length : 0 }))).concat([{ s: ')' }]);
+    const parts = [{ s: (t.name || '(no name)') + '(' }].concat(t.cols.map((c, i) => ({ s: c.name + (i < t.cols.length - 1 ? ', ' : ''), u: c.pk ? c.name.length : 0, f: c.fk ? c.name.length : 0 }))).concat([{ s: ')' }]);
     need(6); let x = L + 4;
-    parts.forEach(pt => { const w = doc.getTextWidth(pt.s); if (x + w > Rm) { y += 5.2; need(6); x = L + 10; } doc.text(pt.s, x, y); if (pt.u) doc.line(x, y + 0.9, x + doc.getTextWidth(pt.s.slice(0, pt.u)), y + 0.9); x += w; });
+    parts.forEach(pt => { const w = doc.getTextWidth(pt.s); if (x + w > Rm) { y += 5.2; need(6); x = L + 10; } doc.text(pt.s, x, y); if (pt.u) doc.line(x, y + 0.9, x + doc.getTextWidth(pt.s.slice(0, pt.u)), y + 0.9); if (pt.f) { const oy = pt.u ? 2.0 : 0.9; doc.setLineDashPattern([0.9, 0.7], 0); doc.line(x, y + oy, x + doc.getTextWidth(pt.s.slice(0, pt.f)), y + oy); doc.setLineDashPattern([], 0); } x += w; });
     y += 6.4;
   });
-  doc.setFont('times', 'italic'); doc.setFontSize(9.5); need(6); doc.text('Underlined = primary key, * = foreign key.', L + 4, y); y += 8;
+  doc.setFont('times', 'italic'); doc.setFontSize(9.5); need(6); doc.text('Underline = primary key, dashed underline = foreign key (both lines = primary key that is also a foreign key).', L + 4, y); y += 8;
   const fk = Array.isArray(r.schema && r.schema.fkWhy) ? r.schema.fkWhy.filter(j => j && j.fk) : [];
   H('Foreign key justifications');
   if (fk.length) fk.forEach((j, i) => { P(`${i + 1}. ${j.fk}`, { bold: true }); P(j.why || '-', { indent: 5 }); y += 1.5; }); else P('None given.', { italic: true });
