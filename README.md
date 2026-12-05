@@ -16,14 +16,15 @@ Platform web untuk Lab 8 (Entity-Relationship Diagram). Pelajar melukis ERD nota
 
 Repo ini **awam**, jadi fail yang mendedahkan jawapan Lab 8 disimpan secara peribadi oleh pensyarah:
 
-- `AnswerKey.gs` (skema jawapan dan pemberat markah, wajib untuk pemasangan)
+- `AnswerKey.gs` (skema jawapan dan pemberat markah). **Wajib** untuk pemasangan: ambil dari folder projek peribadi pensyarah (`lab8-platform/AnswerKey.gs`) dan tampal dalam Apps Script.
 - Slaid jawapan Lab 8 (.pptx)
-- `demo/` dan `walkthrough/` (demo dan video simulasi yang memaparkan jawapan)
+- `demo/` dan `walkthrough/` (demo dan video simulasi Bakery yang memaparkan jawapan)
+- `SOALAN-DIKEMASKINI.md` (jadual semakan kardinaliti)
 
 ## Cara pasang (ringkas)
 
 1. Buka Google Sheet baharu, pilih **Extensions → Apps Script**.
-2. Tampal `Code.gs`. Tambah fail skrip `AnswerKey` (dari simpanan peribadi pensyarah) dan fail HTML `Index`, kemudian tampal kandungan masing-masing.
+2. Tampal `Code.gs`. Tambah fail skrip `AnswerKey` dan tampal `AnswerKey.gs` dari folder projek peribadi (bukan dari repo ini) dan fail HTML `Index`, kemudian tampal kandungan masing-masing.
 3. **Deploy → New deployment → Web app**, *Execute as: Me*, *Who has access: Anyone*.
 4. Salin pautan Web app dan beri kepada pelajar.
 5. Kawal makmal melalui tab **Settings** (LAB_OPEN, RELEASE_ANSWERS, SHOW_LEADERBOARD, pemasa, LECTURER_PIN). Tukar PIN daripada 1234.
