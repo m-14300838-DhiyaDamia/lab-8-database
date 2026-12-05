@@ -43,12 +43,12 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
 
 ## 5. The answer key and marking scheme
-`AnswerKey.gs` holds your official answer and marking scheme (full marks 27):
-- `marking`: marks per item for each category (Entity 0.5, Attributes 0.5, Optional 0.1, Relationship 0.5, Relational schema 0.2 for the best 5 tables)
+`AnswerKey.gs` holds your official answer and marking scheme (full marks 50 = ERD 35 + relational schema 15):
+- `marking`: marks per item for each category. Regular entities 10 × 0.5, composite entities 4 × 1, attributes 39 × 0.5 (including the parent keys on composite entities), relationships 6 × 0.5, cardinality 6 × 0.5, optional circles 5 × 0.1, schema tables: correct columns 15 × 0.5 and correct PK and FK 15 × 0.5. The number of items is counted from the answer key automatically.
 - `entities`, `relationships`, `schema`: the model answer
 - `strictAttributes`: when true, a key attribute must be underlined and skill must be a double oval to get the mark
 - `penaliseExtras`: when true, each wrong entity, attribute, relationship or circle cancels one correct one, so students can't add everything to collect marks
-- `compositeMN`: how an M:N relationship must be drawn. `'half'` (current): a composite entity (diamond inside a box, 1 next to each entity, M next to the composite, parent keys underlined) gets the full relationship mark, a plain M:N diamond gets half. `'required'` gives the plain diamond 0, `'either'` accepts both. Students get no hint: they choose **+ Composite entity** themselves.
+- `compositeMN`: how an M:N relationship must be drawn. `'half'` (current): a composite entity (diamond inside a box, 1 next to each entity, M next to the composite) gets the full 1 mark, a plain M:N diamond on the right pair gets 0.5. The parent keys on the composite entity are marked as attributes (underlined). `'required'` gives the plain diamond 0, `'either'` accepts both. Students get no hint: they choose **+ Composite entity** themselves.
 
 If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy** (this keeps the same URL) so students get the update. Then use **🧁 Lab 8 → Re-mark all submissions** to re-mark anyone who already submitted.
 

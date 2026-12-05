@@ -34,11 +34,21 @@ function init_() {
     .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'Answer (do not edit)']);
   COL_TIME = 7 + CATS.length; COL_INTEG = COL_TIME + 1; COL_FLAGS = COL_TIME + 2; COL_EXPL = COL_TIME + 3;
 }
+function isMN_(k) { return k.a !== k.b && k.card[0][0] === 'M' && k.card[0][1] === 'M'; }
+function parentKeys_(KEY, k) { return [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []); }
 function maxMarks_(KEY) {
   var q = { entities: Object.keys(KEY.entities).length, attributes: 0, optional: 0, relationships: KEY.relationships.length,
     schema: (KEY.marking.schema && KEY.marking.schema.bestOf) || KEY.schema.length };
   Object.keys(KEY.entities).forEach(function (n) { q.attributes += KEY.entities[n].attrs.length; });
   KEY.relationships.forEach(function (k) { q.attributes += (k.attrs || []).length; if (k.partA[0] === 'P') q.optional++; if (k.partB[0] === 'P') q.optional++; });
+  if (KEY.marking.composite) {
+    // 50-mark style: M:N relationships are composite entities, counted on their own; their parent keys are attributes
+    var mnK = KEY.relationships.filter(function (k) { return isMN_(k); });
+    q.composite = mnK.length;
+    q.relationships = q.cardinality = KEY.relationships.length - mnK.length;
+    mnK.forEach(function (k) { q.attributes += parentKeys_(KEY, k).length; });
+    q.schemaCols = q.schemaKeys = KEY.schema.length;
+  }
   var out = { qty: q, cats: {}, erd: 0, schema: 0, total: 0 };
   Object.keys(KEY.marking).forEach(function (id) {
     var m = KEY.marking[id], v = round2_((q[id] || 0) * m.perItem);
@@ -518,7 +528,8 @@ function gradeAnswer_(ans, KEY) {
 
   /* ---- Relationships, cardinality, optional circles ---- */
   var entById = {}; ents.forEach(function (e) { entById[e.id] = e; });
-  var used = {}, relGood = 0, relBad = 0, circGood = 0, circBad = 0, recursiveFound = false, unitPriceOk = false;
+  var compBad = 0;
+  var used = {}, relGood = 0, relBad = 0, circGood = 0, circBad = 0, recursiveFound = false, unitPriceOk = false, compGood = 0, cardGood = 0;
   rels.forEach(function (r) {
     var A = entById[r.a] ? up_(entById[r.a].name) : '?', B = entById[r.b] ? up_(entById[r.b].name) : '?';
     var idx = -1;
@@ -534,6 +545,7 @@ function gradeAnswer_(ans, KEY) {
     if (idx < 0) {
       relBad++;
       attrBad += rattrs.length;
+      if (r.assoc && KEY.marking.composite) compBad++;
       detail.rels[r.id] = { ok: false, hint: A === B ? 'There is no such recursive relationship.' : 'There is no relationship between ' + A + ' and ' + B + ' in the model answer.' };
       mistakes.push('Wrong relationship: ' + A + ' - ' + B);
       return;
@@ -551,13 +563,27 @@ function gradeAnswer_(ans, KEY) {
         if (!best || sc > best.sc) best = { sc: sc, cA: cA, cB: cB, pA: pA, pB: pB, s: s, flip: si === 1 || k.a !== A };
       });
     });
-    var mn = k.card[0][0] === 'M' && k.card[0][1] === 'M', mode = KEY.compositeMN || 'either';
+    var mn = k.card[0][0] === 'M' && k.card[0][1] === 'M', mode = KEY.compositeMN || 'either', newM = !!KEY.marking.composite;
     var assocMissing = mn && best.cA && best.cB && !r.assoc && mode !== 'either';
     // a composite entity must also show the key of each parent entity, underlined, so it matches the relational schema
-    var needKeys = r.assoc && mn && k.a !== k.b ? [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []) : [];
+    var needKeys = (r.assoc || KEY.marking.composite) && mn && k.a !== k.b ? [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []) : [];
     var keyed = {}; (r.attrs || []).forEach(function (a) { if (a && a.key) keyed[up_(a.name)] = 1; });
     var compKeysOk = needKeys.every(function (n) { return keyed[up_(n)]; });
-    if (best.cA && best.cB && !assocMissing && compKeysOk) relGood++;
+    if (KEY.marking.composite && !r.assoc) compKeysOk = true;
+    if (newM) {
+      if (mn && k.a !== k.b) {
+        // composite entity: 1 mark for the composite (pair + symbol, 1 and M drawn for you); plain M:N diamond gets half
+        if (r.assoc) compGood++;
+        else if (best.cA && best.cB) { if (mode !== 'required') compGood += 0.5; mistakes.push('M:N not drawn as a composite entity: ' + relLabel_(k)); }
+        else mistakes.push('M:N not drawn as a composite entity: ' + relLabel_(k));
+        // parent keys are attributes of the composite entity
+        needKeys.forEach(function (n) { if (keyed[up_(n)]) attrGood++; else mistakes.push('Composite entity needs the key of each parent entity, underlined: ' + relLabel_(k) + ' (' + n + ')'); });
+      } else {
+        relGood++;
+        if (best.cA && best.cB && !r.assoc) cardGood++; else mistakes.push(r.assoc ? 'Not an M:N relationship, so not a composite entity: ' + relLabel_(k) : 'Wrong cardinality: ' + relLabel_(k));
+      }
+    }
+    else if (best.cA && best.cB && !assocMissing && compKeysOk) relGood++;
     else if (assocMissing) { if (mode === 'half') relGood += 0.5; mistakes.push('M:N not drawn as a composite entity: ' + relLabel_(k)); }
     else if (!compKeysOk && best.cA && best.cB) mistakes.push('Composite entity needs the key of each parent entity, underlined: ' + relLabel_(k));
     else mistakes.push('Wrong cardinality: ' + relLabel_(k));
@@ -577,7 +603,12 @@ function gradeAnswer_(ans, KEY) {
   });
   KEY.relationships.forEach(function (k, i) { if (!used[i]) { detail.missingRels.push(modelRelText_(k)); mistakes.push('Missing relationship: ' + relLabel_(k)); } });
   raw.attributes = pen ? Math.max(0, attrGood - attrBad) : attrGood;
-  raw.relationships = pen ? Math.max(0, relGood - relBad) : relGood;
+  if (KEY.marking.composite) {
+    var plainBad = relBad - compBad;
+    raw.relationships = pen ? Math.max(0, relGood - plainBad) : relGood;
+    raw.cardinality = cardGood;
+    raw.composite = pen ? Math.max(0, compGood - compBad) : compGood;
+  } else raw.relationships = pen ? Math.max(0, relGood - relBad) : relGood;
   raw.optional = pen ? Math.max(0, circGood - circBad) : circGood;
 
   /* ---- Special elements (feedback only) ---- */
@@ -610,6 +641,13 @@ function gradeAnswer_(ans, KEY) {
     if (!bestS || s.correct > bestS.correct) bestS = s;
   });
   raw.schema = bestS.correct;
+  if (KEY.marking.schemaCols) {
+    var bestN = null;
+    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
+    bestS = bestN;
+    raw.schemaCols = pen ? Math.max(0, bestS.colsOk - bestS.extraTables) : bestS.colsOk;
+    raw.schemaKeys = bestS.keysOk;
+  }
   detail.tables = bestS.detail; detail.missingTables = bestS.missing; detail.modelSchema = bestS.model;
   mistakes = mistakes.concat(bestS.mistakes);
 
@@ -640,7 +678,7 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
     });
   });
   pairs.sort(function (a, b) { return b.jac - a.jac; });
-  var kUsed = {}, tUsed = {}, res = { correct: 0, correctFK: 0, correctPlain: 0, tables: 0, pk: 0, fk: 0, max: keyTables.length, detail: {}, missing: [], mistakes: [] };
+  var kUsed = {}, tUsed = {}, res = { correct: 0, correctFK: 0, correctPlain: 0, colsOk: 0, keysOk: 0, extraTables: 0, tables: 0, pk: 0, fk: 0, max: keyTables.length, detail: {}, missing: [], mistakes: [] };
   pairs.forEach(function (p) {
     if (kUsed[p.ki] || tUsed[p.ti]) return;
     kUsed[p.ki] = tUsed[p.ti] = true;
@@ -653,6 +691,7 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
     var pkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.pk; }).map(function (c) { return c.name; }), k.pk);
     var fkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.fk; }).map(function (c) { return c.name; }), k.fk);
     res.tables += colScore; if (pkOk) res.pk++; if (fkOk) res.fk++;
+    if (colScore >= 1) res.colsOk++; if (pkOk && fkOk) res.keysOk++;
     var counted = colScore >= 1 && pkOk && (!requireFK || fkOk); if (counted) { if (k.fk.length) res.correctFK++; else res.correctPlain++; }
     if (colScore < 1) res.mistakes.push('Wrong columns in table: ' + k.name);
     if (!pkOk) res.mistakes.push('Wrong primary key in table: ' + k.name);
@@ -665,7 +704,7 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
   });
   st.forEach(function (t, ti) {
     if (tUsed[ti]) return;
-    res.tables -= 0.5;
+    res.tables -= 0.5; res.extraTables++;
     res.detail[t.id] = { ok: false, hint: 'This table does not match any table in the model answer.' };
 
   });
