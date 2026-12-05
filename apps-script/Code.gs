@@ -65,7 +65,8 @@ function maxMarks_(KEY) {
 // Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
-  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting,
+  apiProgress: apiProgress, apiLive: apiLive
 };
 
 function doGet(e) {
@@ -156,7 +157,7 @@ function apiCheckMatric(matric) {
 
 // Records when a student first starts Mission 1, so the timer cannot be reset by
 // refreshing, clearing the browser or moving to another computer.
-function apiStart(matric) {
+function apiStart(matric, name, cls) {
   matric = normMatric_(matric);
   if (!matric) return { ok: false };
   var lock = LockService.getScriptLock();
@@ -165,8 +166,59 @@ function apiStart(matric) {
     var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
     var t = Number(props.getProperty(k));
     if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
+    // Who started, for the lecturer's live counters (Section and which mission)
+    var w = {}; try { w = JSON.parse(props.getProperty('live_' + matric) || '{}'); } catch (e) {}
+    w.n = String(name || w.n || '').trim().slice(0, 80); w.c = String(cls || w.c || '').trim().slice(0, 20); w.m = w.m || 1;
+    props.setProperty('live_' + matric, JSON.stringify(w));
     return { ok: true, startedAt: t, now: Date.now() };
   } finally { lock.releaseLock(); }
+}
+
+// The student moved on to Mission 2 (for the lecturer's live counters)
+function apiProgress(matric, mission) {
+  matric = normMatric_(matric);
+  if (!matric) return { ok: false };
+  var props = PropertiesService.getScriptProperties(), raw = props.getProperty('live_' + matric);
+  if (!raw) return { ok: false };
+  var w = JSON.parse(raw); w.m = Math.max(Number(w.m) || 1, Number(mission) === 2 ? 2 : 1);
+  props.setProperty('live_' + matric, JSON.stringify(w));
+  return { ok: true };
+}
+
+// Lecturer only: live counts per Section of students who started, are in Mission 1 / 2, and submitted
+function apiLive(pin, section) {
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  var props = PropertiesService.getScriptProperties().getProperties(), s = settings_();
+  var limit = (Number(s.TOTAL_MINUTES) || 0) * 60000, now = Date.now();
+  var subm = {}; allRows_().forEach(function (r) { subm[normMatric_(r[2])] = { n: r[1], c: r[3] }; });
+  var secs = {}, active = [];
+  function bucket(c) { var k = String(c || '').trim() || '(no section)'; return secs[k] = secs[k] || { section: k, started: 0, m1: 0, m2: 0, submitted: 0, timeUp: 0 }; }
+  function ok(c) { return canSee_(who, c) && (!section || secKey_(c) === secKey_(section)); }
+  Object.keys(props).forEach(function (k) {
+    if (k.indexOf('start_') !== 0) return;
+    var m = k.slice(6), t = Number(props[k]), w = {};
+    try { w = JSON.parse(props['live_' + m] || '{}'); } catch (e) {}
+    var sb = subm[m], c = sb ? sb.c : w.c, mins = Math.floor((now - t) / 60000);
+    if (!ok(c)) return;
+    var b = bucket(c); b.started++;
+    var st = sb ? 'submitted' : limit && now - t > limit + 5 * 60000 ? 'timeUp' : Number(w.m) === 2 ? 'm2' : 'm1';
+    b[st]++;
+    active.push({ name: (sb && sb.n) || w.n || '', matric: m, cls: c || '', status: st, mins: mins });
+  });
+  // Submitted students with no start record (e.g. started before this feature) still count
+  Object.keys(subm).forEach(function (m) {
+    if (props['start_' + m] || !ok(subm[m].c)) return;
+    var b = bucket(subm[m].c); b.started++; b.submitted++;
+    active.push({ name: subm[m].n, matric: m, cls: subm[m].c, status: 'submitted', mins: null });
+  });
+  if (!who.all && !section) who.sections.forEach(function (c) { bucket(c); });
+  if (section) bucket(section);
+  var list = Object.keys(secs).sort().map(function (k) { return secs[k]; });
+  var tot = { section: 'Total', started: 0, m1: 0, m2: 0, submitted: 0, timeUp: 0 };
+  list.forEach(function (b) { ['started', 'm1', 'm2', 'submitted', 'timeUp'].forEach(function (f) { tot[f] += b[f]; }); });
+  var order = { m1: 0, m2: 1, timeUp: 2, submitted: 3 };
+  active.sort(function (a, b) { return order[a.status] - order[b.status] || String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)); });
+  return { ok: true, at: now, sections: list, total: tot, people: active, totalMinutes: Number(s.TOTAL_MINUTES) || 0 };
 }
 
 function apiSubmit(payload) {
@@ -207,13 +259,14 @@ function apiResult(matric, name) {
   return out;
 }
 
-function apiLeaderboard() {
+// Top students of ONE Section (the student's own); every Section has its own leaderboard
+function apiLeaderboard(section) {
   init_();
   var s = settings_();
   if (!s.SHOW_LEADERBOARD) return { ok: false };
-  var rows = allRows_().map(function (r) { return { name: r[1], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]) }; });
+  var rows = allRows_().filter(function (r) { return !section || secKey_(r[3]) === secKey_(section); }).map(function (r) { return { name: r[1], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]) }; });
   rows.sort(function (a, b) { return b.total - a.total || a.time - b.time; });
-  return { ok: true, rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
+  return { ok: true, section: section || '', rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
 }
 
 function apiDashboard(pin, section) {

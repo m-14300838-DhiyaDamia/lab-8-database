@@ -516,7 +516,14 @@ async function init() {
 }
 async function refreshHome() {
   if (!S.cfg || !S.cfg.leaderboard) { $('#home-lb').innerHTML = ''; return; }
-  try { const lb = await api('apiLeaderboard'); $('#home-lb').innerHTML = lb.ok && lb.rows.length ? `<div class="card lb">${leaderHTML(lb.rows.slice(0, 5), 'Top bakers so far')}</div>` : ''; } catch (e) {}
+  const secs = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6'];
+  U.lbSec = U.lbSec || (S.student && S.student.cls) || secs[0];
+  try {
+    const lb = await api('apiLeaderboard', U.lbSec);
+    if (!lb.ok) { $('#home-lb').innerHTML = ''; return; }
+    $('#home-lb').innerHTML = `<div class="card lb"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Top bakers in</h3><select id="lb-sec" class="inp" style="width:auto;margin:0">${secs.map(v => `<option ${v === U.lbSec ? 'selected' : ''}>${v}</option>`).join('')}</select></div>${lb.rows.length ? leaderHTML(lb.rows, '').replace('<h3></h3>', '') : '<p class="muted" style="margin:10px 0 0">No submissions from this Section yet.</p>'}</div>`;
+    $('#lb-sec').onchange = e => { U.lbSec = e.target.value; refreshHome(); };
+  } catch (e) {}
 }
 
 $('#f-login').addEventListener('submit', async e => {
@@ -567,7 +574,7 @@ $('#sc-next').onclick = () => {
   if (U.storyMode !== 'lab') { show('home'); return; }
   S.phase = 'm1'; S.t1Start = Date.now(); save(); goFullscreen(); enterPhase();
   // Use the start time recorded on the server, so a refresh or another computer cannot reset the clock.
-  api('apiStart', S.student.matric).then(r => { if (r && r.ok) { S.t1Start = r.startedAt - (r.now - Date.now()); save(); startTimer(); } }).catch(() => {});
+  api('apiStart', S.student.matric, S.student.name, S.student.cls).then(r => { if (r && r.ok) { S.t1Start = r.startedAt - (r.now - Date.now()); save(); startTimer(); } }).catch(() => {});
 };
 $('#open-drawer').onclick = () => $('#drawer').classList.add('on');
 $('#close-drawer').onclick = () => $('#drawer').classList.remove('on');
@@ -1060,7 +1067,7 @@ $('#to-m2').onclick = () => {
   const missing = S.erd.rels.filter(r => !r.name || !r.cardA || !r.cardB).length;
   confirmBox('Lock your ERD?', (missing ? `${missing} relationship(s) still have an empty name or cardinality. ` : '') + 'After this you cannot change the ERD. You can still peek at it while you build the schema.', 'Lock and continue', () => askExplain(0, goMission2));
 };
-function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); }
+function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); if (S.student) api('apiProgress', S.student.matric, 2).catch(() => {}); }
 
 /* ================================================================
    MISSION 2: SCHEMA
@@ -1220,7 +1227,8 @@ function showResult(d) {
   reviewData = d.review || null;
   confetti(r.total >= 50 ? 160 : 70);
   $('#res-lb').style.display = 'none';
-  if (S.cfg && S.cfg.leaderboard) api('apiLeaderboard').then(lb => { if (lb.ok && lb.rows.length) { $('#res-lb').style.display = 'block'; $('#res-lb').innerHTML = leaderHTML(lb.rows, 'Class leaderboard'); } }).catch(() => {});
+  const mySec = (S.last && S.last.student && S.last.student.cls) || (S.student && S.student.cls) || '';
+  if (S.cfg && S.cfg.leaderboard) api('apiLeaderboard', mySec).then(lb => { if (lb.ok && lb.rows.length) { $('#res-lb').style.display = 'block'; $('#res-lb').innerHTML = leaderHTML(lb.rows, mySec ? `Top ${lb.rows.length} in ${mySec}` : 'Class leaderboard'); } }).catch(() => {});
 }
 function leaderHTML(rows, title) {
   return `<h3>${esc(title)}</h3><ol style="margin-top:8px">${rows.map((r, i) => `<li><span class="rk ${['g', 's', 'b'][i] || ''}">${i + 1}</span><span>${esc(r.name)}<br><span class="muted" style="font-size:13px">${esc(r.cls || '')}</span></span><span class="sc">${esc(r.total)}</span></li>`).join('')}</ol>`;
@@ -1531,11 +1539,37 @@ async function loadDash() {
     renderDash(r.data, r.settings);
   } catch (err) { $('#pin-err').textContent = err.message || String(err); }
 }
+// Live counters: who has started, is in Mission 1 or 2, or has submitted (refreshes every 30 seconds)
+async function loadLive() {
+  const box = $('#live'); if (!box) return;
+  try {
+    const r = await api('apiLive', U.dashPin, U.dashSec || '');
+    if (!r.ok || !$('#live')) return;
+    const c = (n, cls) => `<td class="n"${cls ? ` style="font-weight:800;color:${cls}"` : ''}>${n}</td>`;
+    const row = (b, tot) => `<tr${tot ? ' style="font-weight:800;border-top:2px solid var(--line,#ddd)"' : ''}><td>${esc(b.section)}</td>${c(b.started)}${c(b.m1, b.m1 ? '#6B5BD2' : '')}${c(b.m2, b.m2 ? '#C77D1A' : '')}${c(b.submitted, b.submitted ? '#1E9E6A' : '')}${c(b.timeUp, b.timeUp ? '#E5536F' : '')}</tr>`;
+    const t = r.total, time = new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const ST = { m1: ['Doing Mission 1 (ERD)', '#6B5BD2'], m2: ['Doing Mission 2 (schema)', '#C77D1A'], timeUp: ['Time up, not submitted', '#E5536F'], submitted: ['Submitted', '#1E9E6A'] };
+    U.liveF = U.liveF || 'prog';
+    const shown = r.people.filter(x => U.liveF === 'all' || (U.liveF === 'prog' ? x.status === 'm1' || x.status === 'm2' : x.status === U.liveF));
+    const fb = (k, label, n) => `<button class="btn small ${U.liveF === k ? 'lav' : 'ghost'}" data-lf="${k}">${label} (${n})</button>`;
+    $('#live').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Live now <span class="muted" style="font-size:13px;font-weight:700">updates every 30 seconds · last ${time}</span></h3><button class="btn ghost small" id="live-ref">Update now</button></div>
+      <p class="muted" style="font-size:13px;margin:4px 0 0">"In progress" = started Mission 1 but not submitted yet, and the time has not run out.</p>
+      <div class="stats" style="margin-top:10px"><div class="stat"><span class="muted">Started</span><b>${t.started}</b></div><div class="stat"><span class="muted">In progress</span><b style="color:#6B5BD2">${t.m1 + t.m2}</b></div><div class="stat"><span class="muted">Submitted</span><b style="color:#1E9E6A">${t.submitted}</b></div><div class="stat"><span class="muted">Time up, not submitted</span><b style="color:#E5536F">${t.timeUp}</b></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:12px">
+        <div><table class="t"><thead><tr><th>Section</th><th>Started</th><th>Mission 1</th><th>Mission 2</th><th>Submitted</th><th title="Started more than ${r.totalMinutes} min ago (plus 5 min) and nothing was submitted">Time up</th></tr></thead><tbody>${r.sections.map(b => row(b)).join('')}${r.sections.length > 1 ? row(t, 1) : ''}</tbody></table></div>
+        <div><div style="display:flex;gap:6px;flex-wrap:wrap">${fb('prog', 'In progress', t.m1 + t.m2)}${fb('submitted', 'Submitted', t.submitted)}${fb('timeUp', 'Time up', t.timeUp)}${fb('all', 'All started', t.started)}</div>
+          <div style="max-height:260px;overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Status</th><th>Min</th></tr></thead><tbody>${shown.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td style="color:${ST[x.status][1]};font-weight:800">${ST[x.status][0]}</td><td class="n"${x.status !== 'submitted' && r.totalMinutes && x.mins >= r.totalMinutes - 5 ? ' style="color:#E5536F;font-weight:800"' : ''}>${x.mins == null || x.status === 'submitted' ? '' : x.mins}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No students here yet.</td></tr>'}</tbody></table></div></div>
+      </div>`;
+    $('#live').querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { U.liveF = b.dataset.lf; loadLive(); });
+    $('#live-ref').onclick = loadLive;
+  } catch (e) {}
+}
 function renderDash(d, s) {
   const weak = d.cats.slice().sort((a, b) => a.pct - b.pct);
   const maxBin = Math.max(1, ...d.bins);
   $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `${d.section ? esc(d.section) + ' average' : 'Class average'} ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="d-sec" style="margin:0;font-weight:800">Section</label>${d.who && d.who !== 'Admin' ? `<span class="muted" style="font-weight:700">${esc(d.who)}</span>` : ''}<select id="d-sec" class="inp" style="width:auto;margin:0">${['', ...new Set([...(d.allowed || ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6']), ...(d.sections || [])])].map(v => `<option value="${esc(v)}" ${v === (d.section || '') ? 'selected' : ''}>${v ? esc(v) : (d.allowed ? 'All my sections' : 'All sections')}</option>`).join('')}</select><button class="btn mint small" id="d-xls">⬇ Download Excel</button><button class="btn mint small" id="d-zip">⬇ PDF reports (ZIP)</button><button class="btn ghost small" id="d-rcfg" title="Lecturer name, semester and session on the report cover">⚙ Report details</button><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
     <div class="stats" style="margin-top:16px"><div class="stat"><span class="muted">Submissions</span><b>${d.count}</b></div><div class="stat"><span class="muted">Average</span><b>${d.avg}</b></div><div class="stat"><span class="muted">Highest</span><b>${d.high}</b></div><div class="stat"><span class="muted">Lowest</span><b>${d.low}</b></div></div>
+    <div class="card" id="live" style="margin-top:16px"><h3>Live now</h3><p class="muted">Loading...</p></div>
     <div class="dgrid">
       <div class="card"><h3>Weakest topics first</h3><p class="muted" style="font-size:13px;margin:4px 0 8px">Class average mark for each topic, as % of its marks. Use the top rows in your discussion session.</p>
         ${weak.map(c => `<div class="catrow" title="${esc(c.label)}: ${c.pct}%"><span>${esc(c.label)}</span><div class="track"><i style="width:${c.pct}%;background:${c.pct < 50 ? '#E5536F' : 'var(--lav)'}"></i></div><span class="v">${c.pct}%</span></div>`).join('')}
@@ -1552,6 +1586,7 @@ function renderDash(d, s) {
         <h3 style="margin-top:16px">All submissions</h3><div style="max-height:320px;overflow:auto"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Mark</th><th>Min</th><th>Integrity</th></tr></thead><tbody>${d.students.map((x, i) => [x, i]).sort((a, b) => b[0].total - a[0].total).map(([x, i]) => `<tr class="click" data-st="${i}"><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td class="n">${x.total}</td><td class="n">${x.time}</td><td>${x.integ ? `<span class="idot ${esc(x.integ)}"></span>${esc(x.integ)}` : ''}</td></tr>`).join('')}</tbody></table></div></div>
     </div>`;
   $('#d-ref').onclick = loadDash;
+  loadLive(); clearInterval(U.liveT); U.liveT = setInterval(() => { if ($('#live') && $('#live').offsetParent) loadLive(); else clearInterval(U.liveT); }, 30000);
   $('#d-sec').onchange = e => { U.dashSec = e.target.value; loadDash(); };
   $('#d-xls').onclick = () => downloadExcel(d);
   $('#d-zip').onclick = () => downloadReports();

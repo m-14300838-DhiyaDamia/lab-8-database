@@ -480,7 +480,8 @@ function maxMarks_(KEY) {
 // Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
-  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting,
+  apiProgress: apiProgress, apiLive: apiLive
 };
 
 function doGet(e) {
@@ -571,7 +572,7 @@ function apiCheckMatric(matric) {
 
 // Records when a student first starts Mission 1, so the timer cannot be reset by
 // refreshing, clearing the browser or moving to another computer.
-function apiStart(matric) {
+function apiStart(matric, name, cls) {
   matric = normMatric_(matric);
   if (!matric) return { ok: false };
   var lock = LockService.getScriptLock();
@@ -580,8 +581,59 @@ function apiStart(matric) {
     var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
     var t = Number(props.getProperty(k));
     if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
+    // Who started, for the lecturer's live counters (Section and which mission)
+    var w = {}; try { w = JSON.parse(props.getProperty('live_' + matric) || '{}'); } catch (e) {}
+    w.n = String(name || w.n || '').trim().slice(0, 80); w.c = String(cls || w.c || '').trim().slice(0, 20); w.m = w.m || 1;
+    props.setProperty('live_' + matric, JSON.stringify(w));
     return { ok: true, startedAt: t, now: Date.now() };
   } finally { lock.releaseLock(); }
+}
+
+// The student moved on to Mission 2 (for the lecturer's live counters)
+function apiProgress(matric, mission) {
+  matric = normMatric_(matric);
+  if (!matric) return { ok: false };
+  var props = PropertiesService.getScriptProperties(), raw = props.getProperty('live_' + matric);
+  if (!raw) return { ok: false };
+  var w = JSON.parse(raw); w.m = Math.max(Number(w.m) || 1, Number(mission) === 2 ? 2 : 1);
+  props.setProperty('live_' + matric, JSON.stringify(w));
+  return { ok: true };
+}
+
+// Lecturer only: live counts per Section of students who started, are in Mission 1 / 2, and submitted
+function apiLive(pin, section) {
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  var props = PropertiesService.getScriptProperties().getProperties(), s = settings_();
+  var limit = (Number(s.TOTAL_MINUTES) || 0) * 60000, now = Date.now();
+  var subm = {}; allRows_().forEach(function (r) { subm[normMatric_(r[2])] = { n: r[1], c: r[3] }; });
+  var secs = {}, active = [];
+  function bucket(c) { var k = String(c || '').trim() || '(no section)'; return secs[k] = secs[k] || { section: k, started: 0, m1: 0, m2: 0, submitted: 0, timeUp: 0 }; }
+  function ok(c) { return canSee_(who, c) && (!section || secKey_(c) === secKey_(section)); }
+  Object.keys(props).forEach(function (k) {
+    if (k.indexOf('start_') !== 0) return;
+    var m = k.slice(6), t = Number(props[k]), w = {};
+    try { w = JSON.parse(props['live_' + m] || '{}'); } catch (e) {}
+    var sb = subm[m], c = sb ? sb.c : w.c, mins = Math.floor((now - t) / 60000);
+    if (!ok(c)) return;
+    var b = bucket(c); b.started++;
+    var st = sb ? 'submitted' : limit && now - t > limit + 5 * 60000 ? 'timeUp' : Number(w.m) === 2 ? 'm2' : 'm1';
+    b[st]++;
+    active.push({ name: (sb && sb.n) || w.n || '', matric: m, cls: c || '', status: st, mins: mins });
+  });
+  // Submitted students with no start record (e.g. started before this feature) still count
+  Object.keys(subm).forEach(function (m) {
+    if (props['start_' + m] || !ok(subm[m].c)) return;
+    var b = bucket(subm[m].c); b.started++; b.submitted++;
+    active.push({ name: subm[m].n, matric: m, cls: subm[m].c, status: 'submitted', mins: null });
+  });
+  if (!who.all && !section) who.sections.forEach(function (c) { bucket(c); });
+  if (section) bucket(section);
+  var list = Object.keys(secs).sort().map(function (k) { return secs[k]; });
+  var tot = { section: 'Total', started: 0, m1: 0, m2: 0, submitted: 0, timeUp: 0 };
+  list.forEach(function (b) { ['started', 'm1', 'm2', 'submitted', 'timeUp'].forEach(function (f) { tot[f] += b[f]; }); });
+  var order = { m1: 0, m2: 1, timeUp: 2, submitted: 3 };
+  active.sort(function (a, b) { return order[a.status] - order[b.status] || String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)); });
+  return { ok: true, at: now, sections: list, total: tot, people: active, totalMinutes: Number(s.TOTAL_MINUTES) || 0 };
 }
 
 function apiSubmit(payload) {
@@ -622,13 +674,14 @@ function apiResult(matric, name) {
   return out;
 }
 
-function apiLeaderboard() {
+// Top students of ONE Section (the student's own); every Section has its own leaderboard
+function apiLeaderboard(section) {
   init_();
   var s = settings_();
   if (!s.SHOW_LEADERBOARD) return { ok: false };
-  var rows = allRows_().map(function (r) { return { name: r[1], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]) }; });
+  var rows = allRows_().filter(function (r) { return !section || secKey_(r[3]) === secKey_(section); }).map(function (r) { return { name: r[1], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]) }; });
   rows.sort(function (a, b) { return b.total - a.total || a.time - b.time; });
-  return { ok: true, rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
+  return { ok: true, section: section || '', rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
 }
 
 function apiDashboard(pin, section) {
@@ -1225,11 +1278,23 @@ if (typeof module !== 'undefined') module.exports = {};
     apiCheckMatric:function(m){ m=normMatric_(m); if(!get().settings.LAB_OPEN) return {ok:false,msg:'The lab is closed right now.'}; if(find(m)) return {ok:false,already:true,msg:'This matric number has already submitted. Use "Check my result" instead.'}; return {ok:true}; },
     apiSubmit:function(p){ var d=get(); if(find(p.student.matric)) return {ok:false,already:true,msg:'This matric number has already submitted.'}; var g=gradeAnswer_(p,ANSWER_KEY); p.student.matric=normMatric_(p.student.matric); d.rows.push(row(p.student,g,{student:p.student,erd:p.erd,schema:p.schema,timeUsed:p.timeUsed,integrity:p.integrity||{}},p.timeUsed||0)); put(d); return {ok:true,result:summary_(g),release:d.settings.RELEASE_ANSWERS}; },
     apiResult:function(m,n){ var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); if(normName_(data.student.name)!==normName_(n)) return {ok:false,msg:'The name does not match this matric number.'}; var g=gradeAnswer_(data,ANSWER_KEY), rel=get().settings.RELEASE_ANSWERS; var o={ok:true,student:data.student,result:summary_(g),release:rel}; if(rel) o.review={detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}; return o; },
-    apiLeaderboard:function(){ var d=get(); if(!d.settings.SHOW_LEADERBOARD) return {ok:false}; var rows=d.rows.map(function(r){return {name:r[1],cls:r[3],total:r[6],time:r[7+CATS.length]};}); rows.sort(function(a,b){return b.total-a.total||a.time-b.time;}); return {ok:true,rows:rows.slice(0,10)}; },
+    apiLeaderboard:function(sec){ var d=get(); if(!d.settings.SHOW_LEADERBOARD) return {ok:false}; var rows=d.rows.filter(function(r){ return !sec || String(r[3]).replace(/\s+/g,'').toLowerCase()===String(sec).replace(/\s+/g,'').toLowerCase(); }).map(function(r){return {name:r[1],cls:r[3],total:r[6],time:r[7+CATS.length]};}); rows.sort(function(a,b){return b.total-a.total||a.time-b.time;}); return {ok:true,rows:rows.slice(0,10)}; },
     apiDashboard:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; var secs={}; d.rows.forEach(function(r){ if(r[3]) secs[r[3]]=1; }); var rows=sec?d.rows.filter(function(r){return String(r[3])===String(sec);}):d.rows; var x=dashboardData_(rows); x.sections=Object.keys(secs).sort(); x.section=sec||''; return {ok:true,data:x,settings:d.settings}; },
     apiStudentWork:function(pin,m){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); var g=gradeAnswer_(data,ANSWER_KEY); return {ok:true,student:data.student,result:summary_(g),review:{detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}}; },
     apiReports:function(pin,sec,m){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var rows=d.rows.filter(function(r){ return (!sec||String(r[3])===String(sec)) && (!m||normMatric_(r[2])===normMatric_(m)); }); return {ok:true,reports:rows.map(function(r){ var data=JSON.parse(r[r.length-1]); var g=gradeAnswer_(data,ANSWER_KEY); return {student:{name:r[1],matric:String(r[2]),cls:r[3]},result:summary_(g),erd:data.erd,schema:data.schema,explain:((data.integrity||{}).explain||[]).map(function(e){return {q:e.q,a:e.a||''};}),integ:r[8+CATS.length],flags:r[9+CATS.length],time:r[7+CATS.length],submitted:String(r[0])}; })}; },
-    apiStart:function(m){ var d=get(); d.starts=d.starts||{}; var k=normMatric_(m); if(!d.starts[k]){ d.starts[k]=Date.now(); put(d);} return {ok:true,startedAt:d.starts[k],now:Date.now()}; },
+    apiProgress:function(m,ms){ var d=get(); d.live=d.live||{}; var k=normMatric_(m); d.live[k]=d.live[k]||{}; d.live[k].m=ms===2?2:1; put(d); return {ok:true}; },
+    apiLive:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var now=Date.now(), secs={}, ppl=[];
+      function b(c){ c=c||'(no section)'; return secs[c]=secs[c]||{section:c,started:0,m1:0,m2:0,submitted:0,timeUp:0}; }
+      d.rows.forEach(function(r){ if(sec&&String(r[3])!==String(sec)) return; var x=b(r[3]); x.started++; x.submitted++; ppl.push({name:r[1],matric:String(r[2]),cls:r[3],status:'submitted',mins:null}); });
+      var demo=[['Sample student P','DEMO008','Sec 1','m2',31],['Sample student Q','DEMO009','Sec 2','m1',12],['Sample student R','DEMO010','Sec 3','m1',7],['Sample student S','DEMO011','Sec 1','timeUp',58]];
+      var subm={}; d.rows.forEach(function(r){ subm[normMatric_(r[2])]=1; });
+      Object.keys(d.starts||{}).forEach(function(k){ if(subm[k]) return; var w=(d.live||{})[k]||{}; demo.push([w.n||'You',k,w.c||'',w.m===2?'m2':'m1',Math.floor((now-d.starts[k])/60000)]); });
+      demo.forEach(function(a){ if(sec&&String(a[2])!==String(sec)) return; var x=b(a[2]); x.started++; x[a[3]]++; ppl.push({name:a[0],matric:a[1],cls:a[2],status:a[3],mins:a[4]}); });
+      var o={m1:0,m2:1,timeUp:2,submitted:3}; ppl.sort(function(a,b){ return o[a.status]-o[b.status]||String(a.cls).localeCompare(String(b.cls)); });
+      var list=Object.keys(secs).sort().map(function(k){return secs[k];}), t={section:'Total',started:0,m1:0,m2:0,submitted:0,timeUp:0};
+      list.forEach(function(x){ ['started','m1','m2','submitted','timeUp'].forEach(function(f){ t[f]+=x[f]; }); });
+      return {ok:true,at:now,sections:list,total:t,people:ppl,totalMinutes:Number(d.settings.TOTAL_MINUTES)||0}; },
+    apiStart:function(m,n,c){ var d=get(); d.live=d.live||{}; var k0=normMatric_(m); d.live[k0]=d.live[k0]||{m:1}; if(n) d.live[k0].n=n; if(c) d.live[k0].c=c; d.starts=d.starts||{}; var k=normMatric_(m); if(!d.starts[k]){ d.starts[k]=Date.now(); put(d);} return {ok:true,startedAt:d.starts[k],now:Date.now()}; },
     apiSetSetting:function(pin,k,v){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; d.settings[k]=!!v; put(d); return {ok:true,settings:d.settings}; },
     _perfect:perfect, _reset:function(){ try{localStorage.removeItem(KEYLS);}catch(e){} MEM=null; }
   };
@@ -1374,7 +1439,14 @@ async function init() {
 }
 async function refreshHome() {
   if (!S.cfg || !S.cfg.leaderboard) { $('#home-lb').innerHTML = ''; return; }
-  try { const lb = await api('apiLeaderboard'); $('#home-lb').innerHTML = lb.ok && lb.rows.length ? `<div class="card lb">${leaderHTML(lb.rows.slice(0, 5), 'Top students so far')}</div>` : ''; } catch (e) {}
+  const secs = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6'];
+  U.lbSec = U.lbSec || (S.student && S.student.cls) || secs[0];
+  try {
+    const lb = await api('apiLeaderboard', U.lbSec);
+    if (!lb.ok) { $('#home-lb').innerHTML = ''; return; }
+    $('#home-lb').innerHTML = `<div class="card lb"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Top students in</h3><select id="lb-sec" class="inp" style="width:auto;margin:0">${secs.map(v => `<option ${v === U.lbSec ? 'selected' : ''}>${v}</option>`).join('')}</select></div>${lb.rows.length ? leaderHTML(lb.rows, '').replace('<h3></h3>', '') : '<p class="muted" style="margin:10px 0 0">No submissions from this Section yet.</p>'}</div>`;
+    $('#lb-sec').onchange = e => { U.lbSec = e.target.value; refreshHome(); };
+  } catch (e) {}
 }
 
 $('#f-login').addEventListener('submit', async e => {
@@ -1916,7 +1988,7 @@ $('#to-m2').onclick = () => {
   const missing = S.erd.rels.filter(r => !r.name || !r.cardA || !r.cardB).length;
   confirmBox('Lock your ERD?', (missing ? `${missing} relationship(s) still have an empty name or cardinality. ` : '') + 'After this you cannot change the ERD. You can still peek at it while you build the schema.', 'Lock and continue', () => askExplain(0, goMission2));
 };
-function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); }
+function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); if (S.student) api('apiProgress', S.student.matric, 2).catch(() => {}); }
 
 /* ================================================================
    MISSION 2: SCHEMA
@@ -2076,7 +2148,8 @@ function showResult(d) {
   reviewData = d.review || null;
   confetti(r.total >= 50 ? 160 : 70);
   $('#res-lb').style.display = 'none';
-  if (S.cfg && S.cfg.leaderboard) api('apiLeaderboard').then(lb => { if (lb.ok && lb.rows.length) { $('#res-lb').style.display = 'block'; $('#res-lb').innerHTML = leaderHTML(lb.rows, 'Class leaderboard'); } }).catch(() => {});
+  const mySec = (S.last && S.last.student && S.last.student.cls) || (S.student && S.student.cls) || '';
+  if (S.cfg && S.cfg.leaderboard) api('apiLeaderboard', mySec).then(lb => { if (lb.ok && lb.rows.length) { $('#res-lb').style.display = 'block'; $('#res-lb').innerHTML = leaderHTML(lb.rows, mySec ? `Top ${lb.rows.length} in ${mySec}` : 'Class leaderboard'); } }).catch(() => {});
 }
 function leaderHTML(rows, title) {
   return `<h3>${esc(title)}</h3><ol style="margin-top:8px">${rows.map((r, i) => `<li><span class="rk ${['g', 's', 'b'][i] || ''}">${i + 1}</span><span>${esc(r.name)}<br><span class="muted" style="font-size:13px">${esc(r.cls || '')}</span></span><span class="sc">${esc(r.total)}</span></li>`).join('')}</ol>`;
@@ -2387,11 +2460,37 @@ async function loadDash() {
     renderDash(r.data, r.settings);
   } catch (err) { $('#pin-err').textContent = err.message || String(err); }
 }
+// Live counters: who has started, is in Mission 1 or 2, or has submitted (refreshes every 30 seconds)
+async function loadLive() {
+  const box = $('#live'); if (!box) return;
+  try {
+    const r = await api('apiLive', U.dashPin, U.dashSec || '');
+    if (!r.ok || !$('#live')) return;
+    const c = (n, cls) => `<td class="n"${cls ? ` style="font-weight:800;color:${cls}"` : ''}>${n}</td>`;
+    const row = (b, tot) => `<tr${tot ? ' style="font-weight:800;border-top:2px solid var(--line,#ddd)"' : ''}><td>${esc(b.section)}</td>${c(b.started)}${c(b.m1, b.m1 ? '#6B5BD2' : '')}${c(b.m2, b.m2 ? '#C77D1A' : '')}${c(b.submitted, b.submitted ? '#1E9E6A' : '')}${c(b.timeUp, b.timeUp ? '#E5536F' : '')}</tr>`;
+    const t = r.total, time = new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const ST = { m1: ['Doing Mission 1 (ERD)', '#6B5BD2'], m2: ['Doing Mission 2 (schema)', '#C77D1A'], timeUp: ['Time up, not submitted', '#E5536F'], submitted: ['Submitted', '#1E9E6A'] };
+    U.liveF = U.liveF || 'prog';
+    const shown = r.people.filter(x => U.liveF === 'all' || (U.liveF === 'prog' ? x.status === 'm1' || x.status === 'm2' : x.status === U.liveF));
+    const fb = (k, label, n) => `<button class="btn small ${U.liveF === k ? 'lav' : 'ghost'}" data-lf="${k}">${label} (${n})</button>`;
+    $('#live').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Live now <span class="muted" style="font-size:13px;font-weight:700">updates every 30 seconds · last ${time}</span></h3><button class="btn ghost small" id="live-ref">Update now</button></div>
+      <p class="muted" style="font-size:13px;margin:4px 0 0">"In progress" = started Mission 1 but not submitted yet, and the time has not run out.</p>
+      <div class="stats" style="margin-top:10px"><div class="stat"><span class="muted">Started</span><b>${t.started}</b></div><div class="stat"><span class="muted">In progress</span><b style="color:#6B5BD2">${t.m1 + t.m2}</b></div><div class="stat"><span class="muted">Submitted</span><b style="color:#1E9E6A">${t.submitted}</b></div><div class="stat"><span class="muted">Time up, not submitted</span><b style="color:#E5536F">${t.timeUp}</b></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:12px">
+        <div><table class="t"><thead><tr><th>Section</th><th>Started</th><th>Mission 1</th><th>Mission 2</th><th>Submitted</th><th title="Started more than ${r.totalMinutes} min ago (plus 5 min) and nothing was submitted">Time up</th></tr></thead><tbody>${r.sections.map(b => row(b)).join('')}${r.sections.length > 1 ? row(t, 1) : ''}</tbody></table></div>
+        <div><div style="display:flex;gap:6px;flex-wrap:wrap">${fb('prog', 'In progress', t.m1 + t.m2)}${fb('submitted', 'Submitted', t.submitted)}${fb('timeUp', 'Time up', t.timeUp)}${fb('all', 'All started', t.started)}</div>
+          <div style="max-height:260px;overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Status</th><th>Min</th></tr></thead><tbody>${shown.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td style="color:${ST[x.status][1]};font-weight:800">${ST[x.status][0]}</td><td class="n"${x.status !== 'submitted' && r.totalMinutes && x.mins >= r.totalMinutes - 5 ? ' style="color:#E5536F;font-weight:800"' : ''}>${x.mins == null || x.status === 'submitted' ? '' : x.mins}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No students here yet.</td></tr>'}</tbody></table></div></div>
+      </div>`;
+    $('#live').querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { U.liveF = b.dataset.lf; loadLive(); });
+    $('#live-ref').onclick = loadLive;
+  } catch (e) {}
+}
 function renderDash(d, s) {
   const weak = d.cats.slice().sort((a, b) => a.pct - b.pct);
   const maxBin = Math.max(1, ...d.bins);
   $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `${d.section ? esc(d.section) + ' average' : 'Class average'} ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="d-sec" style="margin:0;font-weight:800">Section</label>${d.who && d.who !== 'Admin' ? `<span class="muted" style="font-weight:700">${esc(d.who)}</span>` : ''}<select id="d-sec" class="inp" style="width:auto;margin:0">${['', ...new Set([...(d.allowed || ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6']), ...(d.sections || [])])].map(v => `<option value="${esc(v)}" ${v === (d.section || '') ? 'selected' : ''}>${v ? esc(v) : (d.allowed ? 'All my sections' : 'All sections')}</option>`).join('')}</select><button class="btn mint small" id="d-xls">⬇ Download Excel</button><button class="btn mint small" id="d-zip">⬇ PDF reports (ZIP)</button><button class="btn ghost small" id="d-rcfg" title="Lecturer name, semester and session on the report cover">⚙ Report details</button><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
     <div class="stats" style="margin-top:16px"><div class="stat"><span class="muted">Submissions</span><b>${d.count}</b></div><div class="stat"><span class="muted">Average</span><b>${d.avg}</b></div><div class="stat"><span class="muted">Highest</span><b>${d.high}</b></div><div class="stat"><span class="muted">Lowest</span><b>${d.low}</b></div></div>
+    <div class="card" id="live" style="margin-top:16px"><h3>Live now</h3><p class="muted">Loading...</p></div>
     <div class="dgrid">
       <div class="card"><h3>Weakest topics first</h3><p class="muted" style="font-size:13px;margin:4px 0 8px">Class average mark for each topic, as % of its marks. Use the top rows in your discussion session.</p>
         ${weak.map(c => `<div class="catrow" title="${esc(c.label)}: ${c.pct}%"><span>${esc(c.label)}</span><div class="track"><i style="width:${c.pct}%;background:${c.pct < 50 ? '#E5536F' : 'var(--lav)'}"></i></div><span class="v">${c.pct}%</span></div>`).join('')}
@@ -2408,6 +2507,7 @@ function renderDash(d, s) {
         <h3 style="margin-top:16px">All submissions</h3><div style="max-height:320px;overflow:auto"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Mark</th><th>Min</th><th>Integrity</th></tr></thead><tbody>${d.students.map((x, i) => [x, i]).sort((a, b) => b[0].total - a[0].total).map(([x, i]) => `<tr class="click" data-st="${i}"><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td class="n">${x.total}</td><td class="n">${x.time}</td><td>${x.integ ? `<span class="idot ${esc(x.integ)}"></span>${esc(x.integ)}` : ''}</td></tr>`).join('')}</tbody></table></div></div>
     </div>`;
   $('#d-ref').onclick = loadDash;
+  loadLive(); clearInterval(U.liveT); U.liveT = setInterval(() => { if ($('#live') && $('#live').offsetParent) loadLive(); else clearInterval(U.liveT); }, 30000);
   $('#d-sec').onchange = e => { U.dashSec = e.target.value; loadDash(); };
   $('#d-xls').onclick = () => downloadExcel(d);
   $('#d-zip').onclick = () => downloadReports();
