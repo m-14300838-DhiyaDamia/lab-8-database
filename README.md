@@ -6,8 +6,9 @@ Platform web untuk Lab 8 (Entity-Relationship Diagram). Pelajar melukis ERD nota
 
 | Fail / folder | Kegunaan |
 |---|---|
-| `Code.gs` | Kod pelayan Google Apps Script (simpan hantaran, kira markah, papan pemuka pensyarah, semakan integriti). |
-| `Index.html` | Halaman web pelajar (pembina ERD, pembina skema, pemasa, semakan keputusan). |
+| `index.html` | Halaman utama GitHub Pages: butang **Mula Lab** ke pautan web app, pautan video tutorial dan latihan. |
+| `apps-script/Code.gs` | Kod pelayan Google Apps Script (simpan hantaran, kira markah, papan pemuka pensyarah, semakan integriti). |
+| `apps-script/Index.html` | Halaman web pelajar (pembina ERD, pembina skema, pemasa, semakan keputusan). |
 | `SETUP-GUIDE.md` | Panduan pemasangan langkah demi langkah (Bahasa Inggeris). |
 | `lab-sheet/` | Lembaran soalan Lab 8 (versi REVISED, .docx). |
 | `tutorial/` | Latihan "Sunny College" untuk pelajar belajar cara guna platform: video (`.mp4`), GIF, gambar langkah (`langkah/`), demo latihan (`latihan-demo.html`, buka terus dalam pelayar) dan kunci latihan (`AnswerKey-latihan.gs`). |

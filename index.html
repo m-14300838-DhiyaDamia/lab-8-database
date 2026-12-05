@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 8 – My Bakery ERD</title>
+<meta http-equiv="refresh" content="8; url=https://script.google.com/macros/s/AKfycbzHuyxOldT9C0YzNUiHeoCb5deATV7n5SyF-VxGH-wI0oCG5ScDtpXX-T_pnIYOAnwtjw/exec">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    font-family:"Segoe UI",Nunito,system-ui,sans-serif;color:#4a3f55;
+    background:linear-gradient(135deg,#ffe4ec 0%,#fff4d6 50%,#dff3ff 100%)}
+  .card{background:#fffdfb;border-radius:28px;padding:44px 40px;max-width:520px;width:92%;
+    text-align:center;box-shadow:0 18px 40px rgba(180,140,170,.25)}
+  .emoji{font-size:64px;animation:bob 2.4s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-8px)}}
+  h1{margin:10px 0 6px;font-size:30px;color:#c2577f}
+  p{margin:6px 0 0;line-height:1.5}
+  .btn{display:inline-block;margin-top:26px;padding:18px 46px;border-radius:999px;
+    background:linear-gradient(90deg,#ff9ec2,#ffc48a);color:#fff;font-size:22px;font-weight:700;
+    text-decoration:none;box-shadow:0 8px 18px rgba(255,140,170,.45);transition:transform .15s}
+  .btn:hover{transform:translateY(-3px) scale(1.03)}
+  .small{margin-top:18px;font-size:14px;color:#8a7c95}
+  .links{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .links a{padding:9px 16px;border-radius:999px;background:#e8f4ff;color:#3d6f99;text-decoration:none;font-size:14px}
+  .links a:hover{background:#d6ecff}
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="emoji">🧁</div>
+    <h1>Lab 8 – My Bakery ERD</h1>
+    <p>Lukis ERD dan bina skema hubungan untuk My Bakery.</p>
+    <a class="btn" target="_top" href="https://script.google.com/macros/s/AKfycbzHuyxOldT9C0YzNUiHeoCb5deATV7n5SyF-VxGH-wI0oCG5ScDtpXX-T_pnIYOAnwtjw/exec">Mula Lab</a>
+    <p class="small">Anda akan dibawa ke lab secara automatik dalam <b id="n">8</b> saat.</p>
+    <div class="links">
+      <a href="tutorial/tutorial-cara-guna-platform.mp4">🎬 Video tutorial</a>
+      <a href="tutorial/latihan-demo.html">✏️ Cuba latihan dulu</a>
+    </div>
+  </main>
+<script>
+  var n=8,el=document.getElementById('n');
+  setInterval(function(){ if(n>0){ n--; el.textContent=n; } },1000);
+</script>
+</body>
+</html>
