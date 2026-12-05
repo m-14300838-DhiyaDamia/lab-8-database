@@ -1784,7 +1784,9 @@ function renderSchema() {
   $('#tables').innerHTML = T.map(t => `<div class="tcard ${t.id === U.activeTable ? 'act' : ''}" data-t="${t.id}">
     <div style="display:flex;gap:6px;align-items:center"><input value="${esc(t.name)}" data-tn="${t.id}" placeholder="TABLE NAME" aria-label="Table name"><button class="x" data-del="${t.id}" aria-label="Delete table">×</button></div>
     ${t.cols.length ? t.cols.map((c, i) => `<div class="row"><span class="nm">${esc(c.name)}</span><button class="tg ${c.pk ? 'on' : ''}" data-pk="${i}" title="Primary key">PK</button><button class="tg f ${c.fk ? 'on' : ''}" data-fk="${i}" title="Foreign key">FK</button><button class="x" data-rmc="${i}" aria-label="Remove column">×</button></div>`).join('') : `<p class="muted" style="font-size:14px">${t.id === U.activeTable ? 'Click columns in the pantry to add them.' : 'Click this table to add columns.'}</p>`}
+    <label class="catl">Derived from <select data-cat="${t.id}" class="inp ${t.cat ? '' : 'nocat'}"><option value="">Choose a category</option>${SCAT.map(([k]) => `<option value="${k}" ${t.cat === k ? 'selected' : ''}>${SCAT_SHORT[k]}</option>`).join('')}</select></label>
     <div class="notation">${notation(t)}</div></div>`).join('') + `<button class="newt" id="newt">+ New table</button>`;
+  if ($('#schprev')) $('#schprev').innerHTML = T.length ? `<h3 style="margin:0 0 6px">Your relational schema</h3>${groupedSchemaHTML(T)}` : '';
   const act = T.find(t => t.id === U.activeTable), have = new Set(act ? act.cols.map(c => c.name) : []);
   $('#colbank').innerHTML = (act ? `<p class="muted" style="font-size:13px;margin:0 0 6px">Adding to <b>${esc(act.name || 'new table')}</b></p>` : '<p class="muted" style="font-size:13px">Create a table first.</p>') +
     COL_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-col="${n}" ${act ? '' : 'disabled'}>${have.has(n) ? '✓ ' : ''}${n}</button>`).join('');
@@ -1812,6 +1814,7 @@ function renderFkBox() {
       <textarea id="fk-why-${k}" data-fkw="${k}" rows="2" placeholder="e.g. lecturer_id in COURSE references LECTURER because each course is taught by exactly one lecturer.">${esc(j.why || '')}</textarea></div>`).join('')
     : `<p style="font-size:13px;margin:0">Mark at least ${n} columns as <b>FK</b> first (you have ${list.length}), then come back here.</p>`}`;
 }
+document.addEventListener('change', e => { const id = e.target.dataset && e.target.dataset.cat; if (id) { const t = S.schema.tables.find(o => o.id === id); if (t) { t.cat = e.target.value; save(); renderSchema(); } } });
 document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.fkk; if (k != null) { fkJ()[+k].fk = e.target.value; e.target.classList.remove('miss'); save(); } });
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.fkw; if (k != null) { fkJ()[+k].why = e.target.value.slice(0, 500); e.target.classList.remove('miss'); save(); } });
 function fkProblem() {
@@ -1837,6 +1840,7 @@ $('#tables').addEventListener('click', e => {
     else if (b.dataset.rmc != null) t.cols.splice(+b.dataset.rmc, 1);
     U.activeTable = t.id; renderSchema(); save(); return;
   }
+  if (['SELECT', 'OPTION'].indexOf(e.target.tagName) >= 0) { if (U.activeTable !== t.id) { U.activeTable = t.id; $$('.tcard').forEach(c => c.classList.toggle('act', c.dataset.t === t.id)); } return; }
   if (U.activeTable !== t.id && e.target.tagName !== 'INPUT') { U.activeTable = t.id; renderSchema(); }
   else if (U.activeTable !== t.id) { U.activeTable = t.id; $$('.tcard').forEach(c => c.classList.toggle('act', c.dataset.t === t.id)); renderColBankOnly(); }
 });
@@ -1861,6 +1865,12 @@ $('#fromerd').onclick = () => {
 $('#peek').onclick = () => modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>My ERD</h2><button class="btn ghost small" id="pk-close">Close</button></div><div style="overflow:auto;max-height:70vh;margin-top:10px;border-radius:14px;background:#FFFDF8">${staticSVG(S.erd)}</div>`,
   c => { c.style.maxWidth = '1100px'; c.querySelector('#pk-close').onclick = () => { c.style.maxWidth = ''; closeModal(); }; });
 function askSubmit() {
+  const noCat = S.schema.tables.filter(t => !t.cat);
+  if (noCat.length) {
+    renderSchema(); const sel = $('#tables select.nocat'); if (sel) { sel.scrollIntoView({ block: 'center' }); sel.focus(); }
+    modal(`<h2>Classify every table first</h2><p class="muted">For each table, choose what it is derived from: a regular entity, a composite entity, an entity with a unary relationship, or a multiple-valued attribute. Still missing:</p><ul>${noCat.map(t => `<li><b>${esc(t.name || '(no name)')}</b></li>`).join('')}</ul><button class="btn" id="mw-ok">OK</button>`, c => { c.querySelector('#mw-ok').onclick = closeModal; });
+    return;
+  }
   const prob = fkProblem();
   if (prob) {
     renderFkBox();
@@ -1994,12 +2004,13 @@ function renderReview() {
   if (U.rvTab === 'mine') $('#rvbox').innerHTML = R.erd.entities.length ? staticSVG(R.erd, { status: d }) : `<p style="padding:20px">${U.rvLect ? 'This student' : 'You'} did not draw an ERD.</p>`;
   if (U.rvTab === 'model') $('#rvbox').innerHTML = staticSVG(R.model);
   if (U.rvTab === 'schema') {
+    const MT = modelTables(R);
     $('#rvbox').innerHTML = `<div style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${(R.schema.tables || []).map(t => {
-      const td = d.tables[t.id] || { ok: false, hint: 'Not marked' };
+      const td = d.tables[t.id] || { ok: false, hint: 'Not marked' }; const mt = MT.find(x => x.name === t.name), catOk = mt ? mt.cat === t.cat : null;
       return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
         <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = keyMark(esc(c.name), c.pk, c.fk); return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
-        ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${td.counted ? 'ok' : 'bad'}">${td.counted ? 'Counts toward marks' : 'Not counted'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
-    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div style="padding:0 18px 18px"><h3>Model relational schema</h3><ul style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${d.modelSchema.map(s => `<li>${fmtModel(s)}</li>`).join('')}</ul><p class="muted" style="font-size:13px">Underline = primary key, dashed underline = foreign key, [ ] = optional column.</p></div>`;
+        ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${td.counted ? 'ok' : 'bad'}">${td.counted ? 'Counts toward marks' : 'Not counted'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>${catOk != null ? `<p style="font-size:13px;margin:4px 0 0" class="${catOk ? 'ok' : 'bad'}">Category: ${esc(SCAT_SHORT[t.cat] || 'not chosen')} ${catOk ? '✓' : '✗ (model: ' + esc(SCAT_SHORT[mt.cat]) + ')'}</p>` : ''}` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
+    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div class="twocol"><div><h3>${U.rvLect ? 'Student' : 'Your'} relational schema</h3>${groupedSchemaHTML(R.schema.tables || [])}</div><div><h3>Model relational schema</h3>${groupedSchemaHTML(MT)}</div></div>`;
   }
   const r = S.last.result;
   const wrongEnts = R.erd.entities.filter(e => d.entities[e.id] && !d.entities[e.id].ok);
@@ -2021,8 +2032,47 @@ function renderReview() {
     <p><b>Special elements</b></p><ul>${d.special.map(s => `<li class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '✓' : '✗'} ${esc(s.label)}</li>`).join('')}</ul>
     ${d.missingTables.length ? `<p><b>Missing tables</b></p><ul style="font-family:ui-monospace,Menlo,monospace;font-size:13px">${d.missingTables.map(x => `<li>${fmtModel(x)}</li>`).join('')}</ul>` : ''}`;
 }
-function keyMark(name, pk, fk) { let x = name; if (pk) x = `<u>${x}</u>`; if (fk) x = `<span class="fkx">${x}</span>`; return x; }
-function fmtModel(s) { return esc(s).replace(/(^|[(\s,\[])_([A-Za-z0-9_]+?)_(?=[*,)\]\s]|$)/g, '$1<u>$2</u>').replace(/(<u>[A-Za-z0-9_]+<\/u>|[A-Za-z0-9_]+)\*/g, '<span class="fkx">$1</span>'); }
+
+/* ================================================================
+   RELATIONAL SCHEMA CATEGORIES (lecturer's format)
+   ================================================================ */
+const SCAT = [['regular', 'Derived from Regular Entities'], ['composite', 'Derived from Composite Entities'], ['unary', 'Derived from Entities with Unary Relationship'], ['multi', 'Derived from Multiple-valued Attribute']];
+const SCAT_SHORT = { regular: 'Regular entity', composite: 'Composite entity', unary: 'Entity with unary relationship', multi: 'Multiple-valued attribute' };
+function parseModelTable(str) {
+  const m = String(str).match(/^([A-Za-z0-9_]+)\((.*)\)$/); if (!m) return { name: str, cols: [] };
+  return { name: m[1], cols: m[2].split(/,\s*/).filter(Boolean).map(c => { const opt = /^\[.*\]$/.test(c); c = c.replace(/^\[|\]$/g, ''); const fk = /\*$/.test(c); c = c.replace(/\*$/, ''); const pk = /^_.*_$/.test(c); return { name: c.replace(/^_|_$/g, ''), pk, fk, opt }; }) };
+}
+function modelCat(t, model) {
+  const ents = (model && model.entities) || [], e = ents.find(x => x.name === t.name);
+  if (e) return (model.rels || []).some(r => r.a === e.id && r.b === e.id) ? 'unary' : 'regular';
+  const multi = new Set(); ents.forEach(x => (x.attrs || []).forEach(a => { if (a.multi) multi.add(a.name); }));
+  return t.cols.some(c => multi.has(c.name)) ? 'multi' : 'composite';
+}
+function schemaNotes(cat, list, all) {
+  if (cat === 'composite') return list.length ? ['*each attribute references the PK in their parent entities'] : [];
+  const out = [];
+  list.forEach(t => t.cols.forEach(c => {
+    if (!c.fk) return;
+    if (cat === 'unary' && !c.pk) { const own = t.cols.find(x => x.pk); if (own) out.push(`*${c.name} references ${own.name} in ${t.name}`); }
+    if (cat === 'multi') { const par = all.find(o => o !== t && o.cols.filter(x => x.pk).length === 1 && o.cols.some(x => x.pk && x.name === c.name)) || all.find(o => o !== t && o.cols.some(x => x.pk && x.name === c.name)); out.push(`*${c.name} references ${c.name} in ${par ? par.name : 'the parent entity'}`); }
+  }));
+  return out;
+}
+function groupTables(tables) {
+  const g = SCAT.map(([k, h]) => ({ k, h, list: tables.filter(t => t.cat === k) }));
+  const none = tables.filter(t => !SCAT.some(([k]) => k === t.cat));
+  if (none.length) g.push({ k: 'none', h: 'Not classified yet', list: none });
+  return g.filter(x => x.list.length);
+}
+function groupedSchemaHTML(tables) {
+  const all = tables;
+  return `<div class="sgroup">${groupTables(tables).map(g => `<p class="sh">${esc(g.h)}:</p>${g.list.map(t => `<p class="sl">${esc(t.name || '(no name)')} (${t.cols.map(c => c.opt ? `[${keyMark(esc(c.name), c.pk, c.fk)}]` : keyMark(esc(c.name), c.pk, c.fk)).join(', ')})</p>`).join('')}${schemaNotes(g.k, g.list, all).map(n => `<p class="sn">${esc(n)}</p>`).join('')}`).join('')}
+    <p class="sleg"><u>Underline</u> = primary key · <span class="fkx">dashed underline</span> = foreign key (not part of the primary key)</p></div>`;
+}
+function modelTables(R) { return (R.detail.modelSchema || []).map(parseModelTable).map(t => Object.assign(t, { cat: modelCat(t, R.model) })); }
+
+function keyMark(name, pk, fk) { return pk ? `<u>${name}</u>` : fk ? `<span class="fkx">${name}</span>` : name; }
+function fmtModel(s) { return esc(s).replace(/(^|[(\s,\[])_([A-Za-z0-9_]+?)_(?=[*,)\]\s]|$)/g, '$1<u>$2</u>').replace(/(<u>[A-Za-z0-9_]+<\/u>)\*/g, '$1').replace(/([A-Za-z0-9_]+)\*/g, '<span class="fkx">$1</span>'); }
 
 /* ================================================================
    LECTURER DASHBOARD
@@ -2119,15 +2169,19 @@ async function buildReport(r, cfg) {
   H('Question 2'); P('Produce the relational schemas based on the ERD.', { italic: true }); y += 2;
   const tabs = (r.schema && r.schema.tables) || [];
   if (!tabs.length) P('No tables were created.', { italic: true });
-  doc.setFont('courier', 'normal'); doc.setFontSize(10);
-  tabs.forEach(t => {
-    // TABLE(col, col*, ...) with primary keys underlined, wrapped across lines
-    const parts = [{ s: (t.name || '(no name)') + '(' }].concat(t.cols.map((c, i) => ({ s: c.name + (i < t.cols.length - 1 ? ', ' : ''), u: c.pk ? c.name.length : 0, f: c.fk ? c.name.length : 0 }))).concat([{ s: ')' }]);
-    need(6); let x = L + 4;
-    parts.forEach(pt => { const w = doc.getTextWidth(pt.s); if (x + w > Rm) { y += 5.2; need(6); x = L + 10; } doc.text(pt.s, x, y); if (pt.u) doc.line(x, y + 0.9, x + doc.getTextWidth(pt.s.slice(0, pt.u)), y + 0.9); if (pt.f) { const oy = pt.u ? 2.0 : 0.9; doc.setLineDashPattern([0.9, 0.7], 0); doc.line(x, y + oy, x + doc.getTextWidth(pt.s.slice(0, pt.f)), y + oy); doc.setLineDashPattern([], 0); } x += w; });
-    y += 6.4;
+  groupTables(tabs).forEach(g => {
+    need(12); doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.text(g.h + ':', L, y); y += 6;
+    doc.setFont('times', 'normal'); doc.setFontSize(11);
+    g.list.forEach(t => {
+      const parts = [{ s: (t.name || '(no name)') + ' (' }].concat(t.cols.map((c, i) => ({ s: c.name + (i < t.cols.length - 1 ? ', ' : ''), u: c.pk ? c.name.length : 0, f: c.fk && !c.pk ? c.name.length : 0 }))).concat([{ s: ')' }]);
+      need(6); let x = L;
+      parts.forEach(pt => { const w = doc.getTextWidth(pt.s); if (x + w > Rm) { y += 5.4; need(6); x = L + 6; } doc.text(pt.s, x, y); if (pt.u) doc.line(x, y + 0.9, x + doc.getTextWidth(pt.s.slice(0, pt.u)), y + 0.9); if (pt.f) { doc.setLineDashPattern([0.9, 0.7], 0); doc.line(x, y + 0.9, x + doc.getTextWidth(pt.s.slice(0, pt.f)), y + 0.9); doc.setLineDashPattern([], 0); } x += w; });
+      y += 6;
+    });
+    schemaNotes(g.k, g.list, tabs).forEach(n => { need(6); doc.text(n, L, y); y += 6; });
+    y += 3;
   });
-  doc.setFont('times', 'italic'); doc.setFontSize(9.5); need(6); doc.text('Underline = primary key, dashed underline = foreign key (both lines = primary key that is also a foreign key).', L + 4, y); y += 8;
+  doc.setFont('times', 'italic'); doc.setFontSize(9.5); need(6); doc.text('Underline = primary key, dashed underline = foreign key (not part of the primary key).', L, y); y += 8;
   const fk = Array.isArray(r.schema && r.schema.fkWhy) ? r.schema.fkWhy.filter(j => j && j.fk) : [];
   H('Foreign key justifications');
   if (fk.length) fk.forEach((j, i) => { P(`${i + 1}. ${j.fk}`, { bold: true }); P(j.why || '-', { indent: 5 }); y += 1.5; }); else P('None given.', { italic: true });
