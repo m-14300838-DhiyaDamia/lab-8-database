@@ -46,13 +46,44 @@ function maxMarks_(KEY) {
 /* =============================================================
  *  WEB APP
  * ============================================================= */
-function doGet() {
+// The student page is hosted on GitHub Pages and talks to this script as a JSON API.
+// Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
+var API_FUNCTIONS = {
+  apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiSubmit: apiSubmit, apiResult: apiResult,
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiSetSetting: apiSetSetting
+};
+
+function doGet(e) {
   init_();
   setup_();
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('My Bakery ERD Lab')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  if (e && e.parameter && e.parameter.fn) return runApi_(e.parameter.fn, JSON.parse(e.parameter.args || '[]'));
+  try {
+    return HtmlService.createHtmlOutputFromFile('Index')
+      .setTitle('My Bakery ERD Lab')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  } catch (err) {
+    return json_({ ok: true, msg: 'My Bakery ERD Lab API is running. Students use the GitHub Pages link.' });
+  }
+}
+
+function doPost(e) {
+  init_();
+  setup_();
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ error: 'Bad request' }); }
+  return runApi_(body.fn, body.args || []);
+}
+
+function runApi_(fn, args) {
+  var f = API_FUNCTIONS[fn];
+  if (!f) return json_({ error: 'Unknown function: ' + fn });
+  try { return json_({ data: f.apply(null, args) }); }
+  catch (err) { return json_({ error: String(err && err.message || err) }); }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function onOpen() {

@@ -1,6 +1,10 @@
 # My Bakery ERD Lab: setup guide
 
-You need three files: **Code.gs**, **AnswerKey.gs** and **Index.html**. Setup takes about 10 minutes and you only do it once.
+Students open the lab from the **GitHub Pages link** (https://m-14300838-dhiyadamia.github.io/lab-8-database/). That page is `index.html` in the GitHub repo. It sends answers to your Google Apps Script, which saves them in your Google Sheet and does all the marking. The answer key stays in Apps Script and is never on the GitHub page.
+
+In Apps Script you need **Code.gs** and **AnswerKey.gs**. An `Index` HTML file there is optional: keep it if you also want the old Apps Script link to show the lab. Setup takes about 10 minutes and you only do it once.
+
+**If the Web app URL ever changes** (for example you make a new deployment instead of a new version), put the new URL in `API_URL` near the top of the script in `index.html` on GitHub.
 
 ## 1. Create the Google Sheet
 1. Go to sheets.google.com and create a blank sheet. Name it, for example, *Lab 8 Submissions*.
@@ -9,7 +13,7 @@ You need three files: **Code.gs**, **AnswerKey.gs** and **Index.html**. Setup ta
 ## 2. Paste the three files
 1. In `Code.gs`, delete everything, then paste all of **Code.gs**.
 2. Click **+** (next to *Files*) → **Script**. Name it `AnswerKey` and paste all of **AnswerKey.gs**.
-3. Click **+** → **HTML**. Name it `Index` (exactly, with a capital I) and paste all of **Index.html**.
+3. (Optional) Click **+** → **HTML**. Name it `Index` (exactly, with a capital I) and paste all of **index.html** from GitHub.
 4. Click the **Save** icon.
 
 ## 3. Publish it as a web app
@@ -17,7 +21,7 @@ You need three files: **Code.gs**, **AnswerKey.gs** and **Index.html**. Setup ta
 2. Click the gear icon next to *Select type* → **Web app**.
 3. Set **Execute as: Me** and **Who has access: Anyone**. If your students sign in with university Google accounts, you can pick *Anyone within your university* instead.
 4. Click **Deploy**, then **Authorize access**. Choose your Google account. If you see "Google hasn't verified this app", click **Advanced → Go to (project name)** → **Allow**. This is your own script, so this is safe.
-5. Copy the **Web app URL**. This is the link you give to students.
+5. Copy the **Web app URL** and put it in `API_URL` in `index.html` on GitHub. Give students the GitHub Pages link.
 
 The first time anyone opens the link, the **Submissions** and **Settings** tabs are created in your sheet automatically.
 
@@ -39,7 +43,7 @@ You can also flip these switches from the **Lecturer dashboard** link at the bot
 - `strictAttributes`: when true, a key attribute must be underlined and skill must be a double oval to get the mark
 - `penaliseExtras`: when true, each wrong entity, attribute, relationship or circle cancels one correct one, so students can't add everything to collect marks
 
-If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy** so students get the update. Then use **🧁 Lab 8 → Re-mark all submissions** to re-mark anyone who already submitted.
+If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy** (this keeps the same URL) so students get the update. Then use **🧁 Lab 8 → Re-mark all submissions** to re-mark anyone who already submitted.
 
 ## 6. During and after the lab
 - Students sign in with their name, matric number and class. Each matric number can submit once.

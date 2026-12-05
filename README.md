@@ -6,9 +6,8 @@ Platform web untuk Lab 8 (Entity-Relationship Diagram). Pelajar melukis ERD nota
 
 | Fail / folder | Kegunaan |
 |---|---|
-| `index.html` | Halaman utama GitHub Pages: butang **Mula Lab** ke pautan web app, pautan video tutorial dan latihan. |
-| `apps-script/Code.gs` | Kod pelayan Google Apps Script (simpan hantaran, kira markah, papan pemuka pensyarah, semakan integriti). |
-| `apps-script/Index.html` | Halaman web pelajar (pembina ERD, pembina skema, pemasa, semakan keputusan). |
+| `index.html` | Halaman web pelajar (GitHub Pages): pembina ERD, pembina skema, pemasa, semakan keputusan, papan pemuka pensyarah. Ada pautan video tutorial dan latihan sebelum mula. Hantar data ke Apps Script melalui `API_URL`. |
+| `apps-script/Code.gs` | Kod pelayan Google Apps Script (API: semak no. matrik, simpan hantaran, kira markah, papan pemuka, semakan integriti). |
 | `SETUP-GUIDE.md` | Panduan pemasangan langkah demi langkah (Bahasa Inggeris). |
 | `lab-sheet/` | Lembaran soalan Lab 8 (versi REVISED, .docx). |
 | `tutorial/` | Latihan "Sunny College" untuk pelajar belajar cara guna platform: video (`.mp4`), GIF, gambar langkah (`langkah/`), demo latihan (`latihan-demo.html`, buka terus dalam pelayar) dan kunci latihan (`AnswerKey-latihan.gs`). |
@@ -24,10 +23,12 @@ Repo ini **awam**, jadi fail yang mendedahkan jawapan Lab 8 disimpan secara peri
 
 ## Cara pasang (ringkas)
 
-1. Buka Google Sheet baharu, pilih **Extensions → Apps Script**.
-2. Tampal `Code.gs`. Tambah fail skrip `AnswerKey` dan tampal `AnswerKey.gs` dari folder projek peribadi (bukan dari repo ini) dan fail HTML `Index`, kemudian tampal kandungan masing-masing.
-3. **Deploy → New deployment → Web app**, *Execute as: Me*, *Who has access: Anyone*.
-4. Salin pautan Web app dan beri kepada pelajar.
+Pelajar guna pautan GitHub Pages: **https://m-14300838-dhiyadamia.github.io/lab-8-database/**
+
+1. Dalam Google Sheet, buka **Extensions → Apps Script**.
+2. Tampal `apps-script/Code.gs` dalam fail `Code.gs`. Tampal `AnswerKey.gs` (dari folder projek peribadi, bukan dari repo ini) dalam fail skrip `AnswerKey`.
+3. **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. Pautan /exec kekal sama. (Kali pertama: *Deploy → New deployment → Web app*, *Execute as: Me*, *Who has access: Anyone*.)
+4. Jika pautan /exec berubah, kemas kini `API_URL` dalam `index.html`.
 5. Kawal makmal melalui tab **Settings** (LAB_OPEN, RELEASE_ANSWERS, SHOW_LEADERBOARD, pemasa, LECTURER_PIN). Tukar PIN daripada 1234.
 
 Butiran penuh ada dalam [SETUP-GUIDE.md](SETUP-GUIDE.md).
