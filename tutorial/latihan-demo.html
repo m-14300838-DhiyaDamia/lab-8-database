@@ -1501,7 +1501,7 @@ $('#f-login').addEventListener('submit', async e => {
   if (!st.name || !st.matric) return;
   $('#login-err').textContent = 'Checking...';
   try {
-    const r = await api('apiCheckMatric', st.matric);
+    const r = await api('apiCheckMatric', st.matric, st.cls);
     if (!r.ok) { $('#login-err').textContent = r.msg; return; }
   } catch (err) { $('#login-err').textContent = err.message || String(err); return; }
   $('#login-err').textContent = '';
