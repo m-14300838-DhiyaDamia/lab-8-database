@@ -7,12 +7,14 @@ var SHEET_SUBMISSIONS = 'Submissions';
 var SHEET_SETTINGS = 'Settings';
 var SHEET_DASHBOARD = 'Dashboard';
 var SHEET_LECTURERS = 'Lecturers';
+var SHEET_SECTIONS = 'Sections';
+var ALL_SECTIONS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6'];
 // Rows added to a new Lecturers tab (Name, PIN, Sections). PINs are typed in the sheet only.
 var DEFAULT_LECTURERS = [];
 
 var OLD_SETTINGS = ['ERD_MINUTES', 'SCHEMA_MINUTES', 'LECTURER_BY_SECTION'];
 var DEFAULT_SETTINGS = [
-  ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
+  ['LAB_OPEN', true, 'Master switch. Untick to close the lab for everyone. When ticked, each Section must also be ticked Open in the Sections tab (or on the dashboard).'],
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
@@ -66,7 +68,7 @@ function maxMarks_(KEY) {
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
   apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting,
-  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport
+  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport, apiSetSection: apiSetSection
 };
 
 function doGet(e) {
@@ -141,16 +143,17 @@ function apiConfig() {
   init_();
   var s = settings_();
   return {
-    labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
+    labOpen: s.LAB_OPEN, openSections: s.LAB_OPEN ? openSections_() : [], release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
     totalMinutes: Number(s.TOTAL_MINUTES) || 0, fkJustify: s.FK_JUSTIFY === '' || s.FK_JUSTIFY == null ? 2 : Number(s.FK_JUSTIFY) || 0, now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
 
-function apiCheckMatric(matric) {
+function apiCheckMatric(matric, cls) {
   matric = normMatric_(matric);
   if (!matric) return { ok: false, msg: 'Please enter your matric number.' };
   if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
+  if (!sectionOpen_(cls)) return { ok: false, msg: (cls || 'Your Section') + ' is not open right now. Your lecturer opens it at your lab time.' };
   if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
   return { ok: true };
 }
@@ -165,6 +168,7 @@ function apiStart(matric, name, cls) {
   try {
     var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
     var t = Number(props.getProperty(k));
+    if (!t && cls && !(settings_().LAB_OPEN && sectionOpen_(cls))) return { ok: false, msg: cls + ' is not open right now.' };
     if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
     // Who started, for the lecturer's live counters (Section and which mission)
     var w = {}; try { w = JSON.parse(props.getProperty('live_' + matric) || '{}'); } catch (e) {}
@@ -232,6 +236,8 @@ function apiSubmit(payload) {
     var matric = normMatric_(st.matric);
     if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
     if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    // A Section closed during the lab still accepts work from students who started while it was open
+    if (!sectionOpen_(st.cls) && !PropertiesService.getScriptProperties().getProperty('start_' + matric)) return { ok: false, msg: 'Your Section is closed. Your answer was not saved. Please tell your lecturer.' };
     var started = Number(PropertiesService.getScriptProperties().getProperty('start_' + matric));
     if (started) payload.timeUsed = Math.round((Date.now() - started) / 1000);
     var g = gradeAnswer_(payload, ANSWER_KEY);
@@ -278,6 +284,7 @@ function apiDashboard(pin, section) {
   d.sections = Object.keys(sections).sort();
   d.section = section || '';
   d.who = who.name; d.allowed = who.all ? null : who.sections;
+  d.sectionsOpen = sectionStates_(who);
   return { ok: true, data: d, settings: publicSettings_() };
 }
 
@@ -349,6 +356,24 @@ function apiMyReport(matric, name) {
   return { ok: true, report: reportOf_(hit.row, true) };
 }
 
+// Open or close one Section (a lecturer can only change their own Sections)
+function apiSetSection(pin, section, open) {
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  if (!canSee_(who, section)) return { ok: false, msg: 'This is not one of your Sections.' };
+  var sh = sheet_(SHEET_SECTIONS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (secKey_(vals[i][0]) === secKey_(section)) { sh.getRange(i + 1, 2).setValue(!!open); return { ok: true, sections: sectionStates_(who) }; }
+  sh.appendRow([String(section), !!open]); sh.getRange(sh.getLastRow(), 2).insertCheckboxes().setValue(!!open);
+  return { ok: true, sections: sectionStates_(who) };
+}
+function sectionRows_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_SECTIONS); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0]; })
+    .map(function (r) { return { section: String(r[0]).trim(), open: r[1] === true || String(r[1]).toUpperCase() === 'TRUE' }; });
+}
+function openSections_() { return sectionRows_().filter(function (r) { return r.open; }).map(function (r) { return r.section; }); }
+function sectionOpen_(sec) { var k = secKey_(sec); return !!k && sectionRows_().some(function (r) { return r.open && secKey_(r.section) === k; }); }
+function sectionStates_(who) { return sectionRows_().filter(function (r) { return canSee_(who, r.section); }); }
+
 function apiSetSetting(pin, name, value) {
   var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
   if (['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].indexOf(name) < 0) return { ok: false };
@@ -383,6 +408,13 @@ function setup_() {
     set.appendRow(d);
     if (typeof d[1] === 'boolean') set.getRange(set.getLastRow(), 2).insertCheckboxes().setValue(d[1]);
   });
+  if (!ss.getSheetByName(SHEET_SECTIONS)) {
+    var sc = ss.insertSheet(SHEET_SECTIONS);
+    sc.getRange(1, 1, 1, 2).setValues([['Section', 'Open (tick at the lab time)']]).setFontWeight('bold').setBackground('#FFF3E0');
+    sc.setColumnWidth(1, 140); sc.setColumnWidth(2, 220); sc.setFrozenRows(1);
+    sc.getRange(2, 1, ALL_SECTIONS.length, 1).setValues(ALL_SECTIONS.map(function (x) { return [x]; }));
+    sc.getRange(2, 2, ALL_SECTIONS.length, 1).insertCheckboxes().setValue(false);
+  }
   var lec = ss.getSheetByName(SHEET_LECTURERS);
   if (!lec) {
     lec = ss.insertSheet(SHEET_LECTURERS);

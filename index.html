@@ -511,7 +511,8 @@ document.addEventListener('click', e => {
 
 async function init() {
   try { S.cfg = await api('apiConfig'); } catch (e) { $('#home-msg').textContent = e.message || String(e); return; }
-  if (!S.cfg.labOpen) $('#home-msg').textContent = 'The lab is closed right now. You can still check your result.';
+  if (!S.cfg.labOpen || (S.cfg.openSections && !S.cfg.openSections.length)) $('#home-msg').textContent = 'The lab is closed right now. You can still check your result.';
+  else if (S.cfg.openSections) $('#home-msg').textContent = 'Open now: ' + S.cfg.openSections.join(', ');
   refreshHome();
 }
 async function refreshHome() {
@@ -532,7 +533,7 @@ $('#f-login').addEventListener('submit', async e => {
   if (!st.name || !st.matric) return;
   $('#login-err').textContent = 'Checking...';
   try {
-    const r = await api('apiCheckMatric', st.matric);
+    const r = await api('apiCheckMatric', st.matric, st.cls);
     if (!r.ok) { $('#login-err').textContent = r.msg; return; }
   } catch (err) { $('#login-err').textContent = err.message || String(err); return; }
   $('#login-err').textContent = '';
@@ -1587,7 +1588,8 @@ function renderDash(d, s) {
         ${weak.map(c => `<div class="catrow" title="${esc(c.label)}: ${c.pct}%"><span>${esc(c.label)}</span><div class="track"><i style="width:${c.pct}%;background:${c.pct < 50 ? '#E5536F' : 'var(--lav)'}"></i></div><span class="v">${c.pct}%</span></div>`).join('')}
         <div class="key"><span><i style="background:#E5536F"></i>Below 50%</span><span><i style="background:var(--lav)"></i>50% or more</span></div></div>
       <div class="card"><h3>Lab controls</h3><p class="muted" style="font-size:13px;margin:4px 0 0">These change the Settings tab of your sheet straight away.</p>
-        ${[['LAB_OPEN', 'Lab open for students'], ['RELEASE_ANSWERS', 'Release answers and reviews'], ['SHOW_LEADERBOARD', 'Show leaderboard to students']].map(([k, t]) => `<div class="sw"><span>${t}</span><button class="switch ${s[k] ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}"></button></div>`).join('')}
+        ${d.sectionsOpen && d.sectionsOpen.length ? `<div style="margin:12px 0 4px;font-weight:800">Open for students now</div><p class="muted" style="font-size:13px;margin:0 0 4px">Open your Section at its lab time, and close it afterwards. Students who already started can still submit after you close it.</p>${d.sectionsOpen.map(x => `<div class="sw"><span>${esc(x.section)}</span><button class="switch ${x.open ? 'on' : ''}" data-sec="${esc(x.section)}" role="switch" aria-checked="${x.open}" aria-label="${esc(x.section)} open"></button></div>`).join('')}` : ''}
+        ${[['LAB_OPEN', d.sectionsOpen ? 'Lab open (master switch for all Sections)' : 'Lab open for students'], ['RELEASE_ANSWERS', 'Release answers and reviews'], ['SHOW_LEADERBOARD', 'Show leaderboard to students']].map(([k, t]) => `<div class="sw"><span>${t}</span><button class="switch ${s[k] ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}"></button></div>`).join('')}
         <h3 style="margin-top:18px">Score distribution (% of full marks)</h3>
         <div class="hist">${d.bins.map((n, i) => `<div title="${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${n} students"><span>${n || ''}</span><i style="height:${n / maxBin * 140}px"></i><span>${i * 10}</span></div>`).join('')}</div></div>
       <div class="card" style="grid-column:1/-1"><h3>Integrity check</h3><p class="muted" style="font-size:13px;margin:4px 0 10px">These are signs to look into, not proof that a student used AI or cheated. Click a student below to see why they were flagged and read their own-words explanations. A short chat with the student during discussion is the best check.</p>
@@ -1625,6 +1627,10 @@ function renderDash(d, s) {
         } catch (e) { closeModal(); toast('Could not open: ' + (e.message || e)); }
       };
     });
+  });
+  $$('#dash-body [data-sec]').forEach(b => b.onclick = async () => {
+    const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+    try { const r = await api('apiSetSection', U.dashPin, b.dataset.sec, on); if (r.ok) toast(`${b.dataset.sec} is now ${on ? 'OPEN' : 'CLOSED'} for students`); else { b.classList.toggle('on', !on); toast(r.msg || 'Not saved'); } } catch (e) { b.classList.toggle('on', !on); toast('Not saved: ' + (e.message || e)); }
   });
   $$('#dash-body [data-set]').forEach(b => b.onclick = async () => {
     const on = !b.classList.contains('on'); b.classList.toggle('on', on);

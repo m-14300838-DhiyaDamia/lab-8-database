@@ -422,12 +422,14 @@ var SHEET_SUBMISSIONS = 'Submissions';
 var SHEET_SETTINGS = 'Settings';
 var SHEET_DASHBOARD = 'Dashboard';
 var SHEET_LECTURERS = 'Lecturers';
+var SHEET_SECTIONS = 'Sections';
+var ALL_SECTIONS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6'];
 // Rows added to a new Lecturers tab (Name, PIN, Sections). PINs are typed in the sheet only.
 var DEFAULT_LECTURERS = [];
 
 var OLD_SETTINGS = ['ERD_MINUTES', 'SCHEMA_MINUTES', 'LECTURER_BY_SECTION'];
 var DEFAULT_SETTINGS = [
-  ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
+  ['LAB_OPEN', true, 'Master switch. Untick to close the lab for everyone. When ticked, each Section must also be ticked Open in the Sections tab (or on the dashboard).'],
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
@@ -481,7 +483,7 @@ function maxMarks_(KEY) {
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
   apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting,
-  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport
+  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport, apiSetSection: apiSetSection
 };
 
 function doGet(e) {
@@ -556,16 +558,17 @@ function apiConfig() {
   init_();
   var s = settings_();
   return {
-    labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
+    labOpen: s.LAB_OPEN, openSections: s.LAB_OPEN ? openSections_() : [], release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
     totalMinutes: Number(s.TOTAL_MINUTES) || 0, fkJustify: s.FK_JUSTIFY === '' || s.FK_JUSTIFY == null ? 2 : Number(s.FK_JUSTIFY) || 0, now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
 
-function apiCheckMatric(matric) {
+function apiCheckMatric(matric, cls) {
   matric = normMatric_(matric);
   if (!matric) return { ok: false, msg: 'Please enter your matric number.' };
   if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
+  if (!sectionOpen_(cls)) return { ok: false, msg: (cls || 'Your Section') + ' is not open right now. Your lecturer opens it at your lab time.' };
   if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
   return { ok: true };
 }
@@ -580,6 +583,7 @@ function apiStart(matric, name, cls) {
   try {
     var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
     var t = Number(props.getProperty(k));
+    if (!t && cls && !(settings_().LAB_OPEN && sectionOpen_(cls))) return { ok: false, msg: cls + ' is not open right now.' };
     if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
     // Who started, for the lecturer's live counters (Section and which mission)
     var w = {}; try { w = JSON.parse(props.getProperty('live_' + matric) || '{}'); } catch (e) {}
@@ -647,6 +651,8 @@ function apiSubmit(payload) {
     var matric = normMatric_(st.matric);
     if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
     if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    // A Section closed during the lab still accepts work from students who started while it was open
+    if (!sectionOpen_(st.cls) && !PropertiesService.getScriptProperties().getProperty('start_' + matric)) return { ok: false, msg: 'Your Section is closed. Your answer was not saved. Please tell your lecturer.' };
     var started = Number(PropertiesService.getScriptProperties().getProperty('start_' + matric));
     if (started) payload.timeUsed = Math.round((Date.now() - started) / 1000);
     var g = gradeAnswer_(payload, ANSWER_KEY);
@@ -693,6 +699,7 @@ function apiDashboard(pin, section) {
   d.sections = Object.keys(sections).sort();
   d.section = section || '';
   d.who = who.name; d.allowed = who.all ? null : who.sections;
+  d.sectionsOpen = sectionStates_(who);
   return { ok: true, data: d, settings: publicSettings_() };
 }
 
@@ -764,6 +771,24 @@ function apiMyReport(matric, name) {
   return { ok: true, report: reportOf_(hit.row, true) };
 }
 
+// Open or close one Section (a lecturer can only change their own Sections)
+function apiSetSection(pin, section, open) {
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  if (!canSee_(who, section)) return { ok: false, msg: 'This is not one of your Sections.' };
+  var sh = sheet_(SHEET_SECTIONS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (secKey_(vals[i][0]) === secKey_(section)) { sh.getRange(i + 1, 2).setValue(!!open); return { ok: true, sections: sectionStates_(who) }; }
+  sh.appendRow([String(section), !!open]); sh.getRange(sh.getLastRow(), 2).insertCheckboxes().setValue(!!open);
+  return { ok: true, sections: sectionStates_(who) };
+}
+function sectionRows_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_SECTIONS); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0]; })
+    .map(function (r) { return { section: String(r[0]).trim(), open: r[1] === true || String(r[1]).toUpperCase() === 'TRUE' }; });
+}
+function openSections_() { return sectionRows_().filter(function (r) { return r.open; }).map(function (r) { return r.section; }); }
+function sectionOpen_(sec) { var k = secKey_(sec); return !!k && sectionRows_().some(function (r) { return r.open && secKey_(r.section) === k; }); }
+function sectionStates_(who) { return sectionRows_().filter(function (r) { return canSee_(who, r.section); }); }
+
 function apiSetSetting(pin, name, value) {
   var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
   if (['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].indexOf(name) < 0) return { ok: false };
@@ -798,6 +823,13 @@ function setup_() {
     set.appendRow(d);
     if (typeof d[1] === 'boolean') set.getRange(set.getLastRow(), 2).insertCheckboxes().setValue(d[1]);
   });
+  if (!ss.getSheetByName(SHEET_SECTIONS)) {
+    var sc = ss.insertSheet(SHEET_SECTIONS);
+    sc.getRange(1, 1, 1, 2).setValues([['Section', 'Open (tick at the lab time)']]).setFontWeight('bold').setBackground('#FFF3E0');
+    sc.setColumnWidth(1, 140); sc.setColumnWidth(2, 220); sc.setFrozenRows(1);
+    sc.getRange(2, 1, ALL_SECTIONS.length, 1).setValues(ALL_SECTIONS.map(function (x) { return [x]; }));
+    sc.getRange(2, 2, ALL_SECTIONS.length, 1).insertCheckboxes().setValue(false);
+  }
   var lec = ss.getSheetByName(SHEET_LECTURERS);
   if (!lec) {
     lec = ss.insertSheet(SHEET_LECTURERS);
@@ -1291,10 +1323,11 @@ if (typeof module !== 'undefined') module.exports = {};
     apiSubmit:function(p){ var d=get(); if(find(p.student.matric)) return {ok:false,already:true,msg:'This matric number has already submitted.'}; var g=gradeAnswer_(p,ANSWER_KEY); p.student.matric=normMatric_(p.student.matric); d.rows.push(row(p.student,g,{student:p.student,erd:p.erd,schema:p.schema,timeUsed:p.timeUsed,integrity:p.integrity||{}},p.timeUsed||0)); put(d); return {ok:true,result:summary_(g),release:d.settings.RELEASE_ANSWERS}; },
     apiResult:function(m,n){ var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); if(normName_(data.student.name)!==normName_(n)) return {ok:false,msg:'The name does not match this matric number.'}; var g=gradeAnswer_(data,ANSWER_KEY), rel=get().settings.RELEASE_ANSWERS; var o={ok:true,student:data.student,result:summary_(g),release:rel}; if(rel) o.review={detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}; return o; },
     apiLeaderboard:function(sec){ var d=get(); if(!d.settings.SHOW_LEADERBOARD) return {ok:false}; var rows=d.rows.filter(function(r){ return !sec || String(r[3]).replace(/\s+/g,'').toLowerCase()===String(sec).replace(/\s+/g,'').toLowerCase(); }).map(function(r){return {name:r[1],cls:r[3],total:r[6],time:r[7+CATS.length]};}); rows.sort(function(a,b){return b.total-a.total||a.time-b.time;}); return {ok:true,rows:rows.slice(0,10)}; },
-    apiDashboard:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; var secs={}; d.rows.forEach(function(r){ if(r[3]) secs[r[3]]=1; }); var rows=sec?d.rows.filter(function(r){return String(r[3])===String(sec);}):d.rows; var x=dashboardData_(rows); x.sections=Object.keys(secs).sort(); x.section=sec||''; return {ok:true,data:x,settings:d.settings}; },
+    apiDashboard:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; var secs={}; d.rows.forEach(function(r){ if(r[3]) secs[r[3]]=1; }); var rows=sec?d.rows.filter(function(r){return String(r[3])===String(sec);}):d.rows; var x=dashboardData_(rows); x.sections=Object.keys(secs).sort(); x.section=sec||''; x.sectionsOpen=['Sec 1','Sec 2','Sec 3','Sec 4','Sec 5','Sec 6'].map(function(k){ return {section:k,open:!d.secOpen||d.secOpen[k]!==false}; }); return {ok:true,data:x,settings:d.settings}; },
     apiStudentWork:function(pin,m){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); var g=gradeAnswer_(data,ANSWER_KEY); return {ok:true,student:data.student,result:summary_(g),review:{detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}}; },
     apiReports:function(pin,sec,m){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var rows=d.rows.filter(function(r){ return (!sec||String(r[3])===String(sec)) && (!m||normMatric_(r[2])===normMatric_(m)); }); return {ok:true,reports:rows.map(function(r){ var data=JSON.parse(r[r.length-1]); var g=gradeAnswer_(data,ANSWER_KEY); return {student:{name:r[1],matric:String(r[2]),cls:r[3]},result:summary_(g),erd:data.erd,schema:data.schema,explain:((data.integrity||{}).explain||[]).map(function(e){return {q:e.q,a:e.a||''};}),integ:r[8+CATS.length],flags:r[9+CATS.length],time:r[7+CATS.length],submitted:String(r[0])}; })}; },
     apiMyReport:function(m,n){ var d=get(); if(!d.settings.RELEASE_ANSWERS) return {ok:false,msg:'Your lecturer has not released the answers yet.'}; var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; if(normName_(h.row[1])!==normName_(n)) return {ok:false,msg:'The name does not match this matric number.'}; var r=h.row, data=JSON.parse(r[r.length-1]), g=gradeAnswer_(data,ANSWER_KEY); return {ok:true,report:{student:{name:r[1],matric:String(r[2]),cls:r[3]},result:summary_(g),erd:data.erd,schema:data.schema,explain:((data.integrity||{}).explain||[]).map(function(e){return {q:e.q,a:e.a||''};}),integ:r[8+CATS.length],flags:r[9+CATS.length],time:r[7+CATS.length],submitted:String(r[0])}}; },
+    apiSetSection:function(pin,sec,on){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; d.secOpen=d.secOpen||{}; d.secOpen[sec]=!!on; put(d); return {ok:true}; },
     apiProgress:function(m,ms){ var d=get(); d.live=d.live||{}; var k=normMatric_(m); d.live[k]=d.live[k]||{}; d.live[k].m=ms===2?2:1; put(d); return {ok:true}; },
     apiLive:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var now=Date.now(), secs={}, ppl=[];
       function b(c){ c=c||'(no section)'; return secs[c]=secs[c]||{section:c,started:0,m1:0,m2:0,submitted:0,timeUp:0}; }
@@ -2521,7 +2554,8 @@ function renderDash(d, s) {
         ${weak.map(c => `<div class="catrow" title="${esc(c.label)}: ${c.pct}%"><span>${esc(c.label)}</span><div class="track"><i style="width:${c.pct}%;background:${c.pct < 50 ? '#E5536F' : 'var(--lav)'}"></i></div><span class="v">${c.pct}%</span></div>`).join('')}
         <div class="key"><span><i style="background:#E5536F"></i>Below 50%</span><span><i style="background:var(--lav)"></i>50% or more</span></div></div>
       <div class="card"><h3>Lab controls</h3><p class="muted" style="font-size:13px;margin:4px 0 0">These change the Settings tab of your sheet straight away.</p>
-        ${[['LAB_OPEN', 'Lab open for students'], ['RELEASE_ANSWERS', 'Release answers and reviews'], ['SHOW_LEADERBOARD', 'Show leaderboard to students']].map(([k, t]) => `<div class="sw"><span>${t}</span><button class="switch ${s[k] ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}"></button></div>`).join('')}
+        ${d.sectionsOpen && d.sectionsOpen.length ? `<div style="margin:12px 0 4px;font-weight:800">Open for students now</div><p class="muted" style="font-size:13px;margin:0 0 4px">Open your Section at its lab time, and close it afterwards. Students who already started can still submit after you close it.</p>${d.sectionsOpen.map(x => `<div class="sw"><span>${esc(x.section)}</span><button class="switch ${x.open ? 'on' : ''}" data-sec="${esc(x.section)}" role="switch" aria-checked="${x.open}" aria-label="${esc(x.section)} open"></button></div>`).join('')}` : ''}
+        ${[['LAB_OPEN', d.sectionsOpen ? 'Lab open (master switch for all Sections)' : 'Lab open for students'], ['RELEASE_ANSWERS', 'Release answers and reviews'], ['SHOW_LEADERBOARD', 'Show leaderboard to students']].map(([k, t]) => `<div class="sw"><span>${t}</span><button class="switch ${s[k] ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}"></button></div>`).join('')}
         <h3 style="margin-top:18px">Score distribution (% of full marks)</h3>
         <div class="hist">${d.bins.map((n, i) => `<div title="${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${n} students"><span>${n || ''}</span><i style="height:${n / maxBin * 140}px"></i><span>${i * 10}</span></div>`).join('')}</div></div>
       <div class="card" style="grid-column:1/-1"><h3>Integrity check</h3><p class="muted" style="font-size:13px;margin:4px 0 10px">These are signs to look into, not proof that a student used AI or cheated. Click a student below to see why they were flagged and read their own-words explanations. A short chat with the student during discussion is the best check.</p>
@@ -2559,6 +2593,10 @@ function renderDash(d, s) {
         } catch (e) { closeModal(); toast('Could not open: ' + (e.message || e)); }
       };
     });
+  });
+  $$('#dash-body [data-sec]').forEach(b => b.onclick = async () => {
+    const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+    try { const r = await api('apiSetSection', U.dashPin, b.dataset.sec, on); if (r.ok) toast(`${b.dataset.sec} is now ${on ? 'OPEN' : 'CLOSED'} for students`); else { b.classList.toggle('on', !on); toast(r.msg || 'Not saved'); } } catch (e) { b.classList.toggle('on', !on); toast('Not saved: ' + (e.message || e)); }
   });
   $$('#dash-body [data-set]').forEach(b => b.onclick = async () => {
     const on = !b.classList.contains('on'); b.classList.toggle('on', on);
