@@ -219,7 +219,11 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
     <label for="in-name">Full name</label><input id="in-name" autocomplete="name" required>
     <label for="in-matric">Matric number</label><input id="in-matric" required>
     <label for="in-cls">Section</label><select id="in-cls" class="inp" required><option value="" disabled selected>Choose your section</option><option>Sec 1</option><option>Sec 2</option><option>Sec 3</option><option>Sec 4</option><option>Sec 5</option><option>Sec 6</option></select>
-    <p class="notice">To keep the lab fair, this page works in fullscreen and records tab switching, copy and paste, right clicks and how the mouse is used. Your lecturer may ask you to explain your answers.</p>
+    <div class="notice" style="border:2px solid #f4a3b8;background:#fff3f6;border-radius:14px;padding:12px 14px">
+      <p style="margin:0 0 6px;font-weight:800;color:#c2577f">⚠️ Suspicious activity and AI use are recorded</p>
+      <p style="margin:0 0 8px;font-size:14px">This lab runs in fullscreen and records suspicious activity during the task, such as switching tabs or windows, leaving fullscreen, copy and paste, right clicks, automated or AI tools controlling the page, clicks made by a script, unusual mouse patterns and a very high mark in very little time. Flagged submissions are reviewed by your lecturer, who may ask you to explain your answers.</p>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:700;font-size:14px;margin:0;cursor:pointer"><input type="checkbox" id="in-agree" required style="width:18px;height:18px;margin-top:2px;flex:none"> I understand that my activity is recorded and I will do this lab on my own, without AI tools or help from others.</label>
+    </div>
     <p class="err" id="login-err"></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Continue</button><button class="btn ghost" type="button" data-go="home">Back</button></div>
   </form>
@@ -825,10 +829,15 @@ function gradeAnswer_(ans, KEY) {
   /* ---- Special elements (feedback only) ---- */
   var multiRel = KEY.relationships.filter(function (k) { return (k.attrs || []).length; })[0];
   detail.special = [
-    { label: 'skill drawn as a multivalued attribute (double oval) of WORKER', ok: skillMulti && multiOk },
-    { label: 'supervises drawn as a recursive (unary) relationship on WORKER', ok: recursiveFound },
-    { label: multiRel ? multiRel.attrs.join(', ') + ' drawn on the ' + multiRel.name + ' relationship' : 'Relationship attribute', ok: unitPriceOk }
   ];
+  // Built from the answer key, so it fits any case study
+  Object.keys(KEY.entities).forEach(function (n) {
+    (KEY.entities[n].multi || []).forEach(function (a) { detail.special.push({ label: a + ' drawn as a multivalued attribute (double oval) of ' + n, ok: skillMulti && multiOk }); });
+  });
+  KEY.relationships.forEach(function (k) {
+    if (k.a === k.b) detail.special.push({ label: k.name + ' drawn as a recursive (unary) relationship on ' + k.a, ok: recursiveFound });
+  });
+  if (multiRel) detail.special.push({ label: multiRel.attrs.join(', ') + ' drawn on the ' + multiRel.name + ' relationship', ok: unitPriceOk });
   detail.special.forEach(function (x) { if (!x.ok) mistakes.push('Not done: ' + x.label); });
 
   /* ---- Relational schema: best N correct tables ---- */
@@ -980,7 +989,7 @@ if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_
     });
   }
   function row(st,g,data,time){ var ig=computeIntegrity_(data.integrity||{},Math.round(g.total/g.max*100),time); return [0,st.name,st.matric,st.cls,g.erd,g.schema,g.total].concat(CATS.map(function(c){return g.cats[c[0]].score;})).concat([Math.round(time/6)/10,ig.level,ig.flags.join('; '),explainText_(data.integrity),JSON.stringify(data)]); }
-  var SAMPLE_EX=[{q:'Pick one relationship in your ERD. Explain in your own words why you chose its cardinality.',a:'Customer place order is 1 to M because one customer can make many orders but each order is from one customer only.',cps:3.1},{q:'Explain how you turned one M:N relationship from your ERD into tables.',a:'For branch and product I made a new table BRANCH_PRODUCT with both keys as the primary key, and both also refer to their own tables.',cps:3.4}];
+  var SAMPLE_EX=[{q:'Pick one relationship in your ERD. Explain in your own words why you chose its cardinality.',a:'Lecturer teaches course is 1 to M because one lecturer can teach many courses but each course has only one lecturer.',cps:3.1},{q:'Explain how you turned one M:N relationship from your ERD into tables.',a:'For student and course I made a new table ENROLMENT with both keys as the primary key, and both also refer to their own tables.',cps:3.4}];
   function sampleIG(i){
     var base={webdriver:false,untrusted:0,blur:1,hiddenSec:10,fsExit:0,paste:0,copy:0,ctx:0,moves:2400,actions:180,mouseActions:180,noMoveActions:6,drags:60,teleDrags:2,clickN:170,clickCV:0.9,reloads:0,explain:SAMPLE_EX};
     if(i===3){ base.blur=6; base.paste=2; base.fsExit=3; }
@@ -1134,7 +1143,7 @@ async function init() {
 }
 async function refreshHome() {
   if (!S.cfg || !S.cfg.leaderboard) { $('#home-lb').innerHTML = ''; return; }
-  try { const lb = await api('apiLeaderboard'); $('#home-lb').innerHTML = lb.ok && lb.rows.length ? `<div class="card lb">${leaderHTML(lb.rows.slice(0, 5), 'Top bakers so far')}</div>` : ''; } catch (e) {}
+  try { const lb = await api('apiLeaderboard'); $('#home-lb').innerHTML = lb.ok && lb.rows.length ? `<div class="card lb">${leaderHTML(lb.rows.slice(0, 5), 'Top students so far')}</div>` : ''; } catch (e) {}
 }
 
 $('#f-login').addEventListener('submit', async e => {

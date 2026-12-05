@@ -227,7 +227,11 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
     <label for="in-name">Full name</label><input id="in-name" autocomplete="name" required>
     <label for="in-matric">Matric number</label><input id="in-matric" required>
     <label for="in-cls">Section</label><select id="in-cls" class="inp" required><option value="" disabled selected>Choose your section</option><option>Sec 1</option><option>Sec 2</option><option>Sec 3</option><option>Sec 4</option><option>Sec 5</option><option>Sec 6</option></select>
-    <p class="notice">To keep the lab fair, this page works in fullscreen and records tab switching, copy and paste, right clicks and how the mouse is used. Your lecturer may ask you to explain your answers.</p>
+    <div class="notice" style="border:2px solid #f4a3b8;background:#fff3f6;border-radius:14px;padding:12px 14px">
+      <p style="margin:0 0 6px;font-weight:800;color:#c2577f">⚠️ Suspicious activity and AI use are recorded</p>
+      <p style="margin:0 0 8px;font-size:14px">This lab runs in fullscreen and records suspicious activity during the task, such as switching tabs or windows, leaving fullscreen, copy and paste, right clicks, automated or AI tools controlling the page, clicks made by a script, unusual mouse patterns and a very high mark in very little time. Flagged submissions are reviewed by your lecturer, who may ask you to explain your answers.</p>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:700;font-size:14px;margin:0;cursor:pointer"><input type="checkbox" id="in-agree" required style="width:18px;height:18px;margin-top:2px;flex:none"> I understand that my activity is recorded and I will do this lab on my own, without AI tools or help from others.</label>
+    </div>
     <p class="err" id="login-err"></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Continue</button><button class="btn ghost" type="button" data-go="home">Back</button></div>
   </form>

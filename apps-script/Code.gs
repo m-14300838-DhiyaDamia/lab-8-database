@@ -478,10 +478,15 @@ function gradeAnswer_(ans, KEY) {
   /* ---- Special elements (feedback only) ---- */
   var multiRel = KEY.relationships.filter(function (k) { return (k.attrs || []).length; })[0];
   detail.special = [
-    { label: 'skill drawn as a multivalued attribute (double oval) of WORKER', ok: skillMulti && multiOk },
-    { label: 'supervises drawn as a recursive (unary) relationship on WORKER', ok: recursiveFound },
-    { label: multiRel ? multiRel.attrs.join(', ') + ' drawn on the ' + multiRel.name + ' relationship' : 'Relationship attribute', ok: unitPriceOk }
   ];
+  // Built from the answer key, so it fits any case study
+  Object.keys(KEY.entities).forEach(function (n) {
+    (KEY.entities[n].multi || []).forEach(function (a) { detail.special.push({ label: a + ' drawn as a multivalued attribute (double oval) of ' + n, ok: skillMulti && multiOk }); });
+  });
+  KEY.relationships.forEach(function (k) {
+    if (k.a === k.b) detail.special.push({ label: k.name + ' drawn as a recursive (unary) relationship on ' + k.a, ok: recursiveFound });
+  });
+  if (multiRel) detail.special.push({ label: multiRel.attrs.join(', ') + ' drawn on the ' + multiRel.name + ' relationship', ok: unitPriceOk });
   detail.special.forEach(function (x) { if (!x.ok) mistakes.push('Not done: ' + x.label); });
 
   /* ---- Relational schema: best N correct tables ---- */
