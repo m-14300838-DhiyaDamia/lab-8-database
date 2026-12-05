@@ -1,0 +1,67 @@
+# My Bakery ERD Lab: setup guide
+
+You need three files: **Code.gs**, **AnswerKey.gs** and **Index.html**. Setup takes about 10 minutes and you only do it once.
+
+## 1. Create the Google Sheet
+1. Go to sheets.google.com and create a blank sheet. Name it, for example, *Lab 8 Submissions*.
+2. Click **Extensions → Apps Script**. A new tab opens with a file called `Code.gs`.
+
+## 2. Paste the three files
+1. In `Code.gs`, delete everything, then paste all of **Code.gs**.
+2. Click **+** (next to *Files*) → **Script**. Name it `AnswerKey` and paste all of **AnswerKey.gs**.
+3. Click **+** → **HTML**. Name it `Index` (exactly, with a capital I) and paste all of **Index.html**.
+4. Click the **Save** icon.
+
+## 3. Publish it as a web app
+1. Click **Deploy → New deployment**.
+2. Click the gear icon next to *Select type* → **Web app**.
+3. Set **Execute as: Me** and **Who has access: Anyone**. If your students sign in with university Google accounts, you can pick *Anyone within your university* instead.
+4. Click **Deploy**, then **Authorize access**. Choose your Google account. If you see "Google hasn't verified this app", click **Advanced → Go to (project name)** → **Allow**. This is your own script, so this is safe.
+5. Copy the **Web app URL**. This is the link you give to students.
+
+The first time anyone opens the link, the **Submissions** and **Settings** tabs are created in your sheet automatically.
+
+## 4. Control the lab from the Settings tab
+| Setting | What it does |
+|---|---|
+| LAB_OPEN | Tick to let students start and submit. Untick to close the lab. |
+| RELEASE_ANSWERS | Keep it unticked during the lab. Tick it after the lab so students can see their mistakes and the model answer. |
+| SHOW_LEADERBOARD | Tick to show the class top 10 to students. |
+| ERD_MINUTES / SCHEMA_MINUTES | Timers for Mission 1 and 2 (45 and 30). Put 0 for no timer. |
+| LECTURER_PIN | PIN for the lecturer dashboard on the web page. **Change it from 1234.** |
+
+You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
+
+## 5. The answer key and marking scheme
+`AnswerKey.gs` holds your official answer and marking scheme (full marks 27):
+- `marking`: marks per item for each category (Entity 0.5, Attributes 0.5, Optional 0.1, Relationship 0.5, Relational schema 0.2 for the best 5 tables)
+- `entities`, `relationships`, `schema`: the model answer
+- `strictAttributes`: when true, a key attribute must be underlined and skill must be a double oval to get the mark
+- `penaliseExtras`: when true, each wrong entity, attribute, relationship or circle cancels one correct one, so students can't add everything to collect marks
+
+If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy** so students get the update. Then use **🧁 Lab 8 → Re-mark all submissions** to re-mark anyone who already submitted.
+
+## 6. During and after the lab
+- Students sign in with their name, matric number and class. Each matric number can submit once.
+- Their work is saved in the browser as they go, so a page refresh doesn't lose anything.
+- When a timer runs out, Mission 1 moves on to Mission 2 by itself, and Mission 2 submits by itself.
+- After submitting they see only their mark. When you tick RELEASE_ANSWERS, they open **Check my result** to see their marked ERD, the model ERD and the model schema.
+- Use **🧁 Lab 8 → Refresh Dashboard tab** to get a weakest-topics chart inside the sheet, for your discussion session.
+
+## Integrity check (AI and cheating signs)
+Each submission gets an **Integrity** level in the Submissions tab and on the dashboard: **Green** (nothing unusual), **Yellow** (a few signs) or **Red** (strong signs). The page records:
+- leaving the lab page or switching tabs, and for how long
+- leaving fullscreen (the lab pauses until the student goes back)
+- copy, paste and right-click attempts (these are blocked)
+- browser automation software and clicks made by a script instead of a person
+- mouse patterns: drags that jump straight into place, clicks with no mouse movement, clicks timed too evenly
+- a high mark in very little time
+- two short "explain your choice" questions, answered in the student's own words, with pasting blocked and typing speed checked
+
+The **Integrity flags** column says why a student was flagged, and **Explanations** holds their answers. Click a student on the dashboard to see both. These are signs to look into, **not proof**. No tool can detect AI use with certainty, so a short chat with the student during discussion is still the best check. If Google's page does not allow fullscreen on some computers, the lab simply carries on and records that.
+
+## Good to know
+- If you edit any file later, publish a **New version** as in step 5. Until you do, the link keeps the old version.
+- To run the lab again for another class, rename or clear the **Submissions** tab.
+- If you set up an older version, the old Submissions tab is renamed "Submissions (old …)" automatically and a new one is created.
+- Review is protected by name plus matric number. Students who know a friend's name and matric number could see that friend's review.

@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ERD Lab · Tutorial practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful pastel bakery for a university database lab
+   IDEA: a bakery counter; each mission is a recipe card, the ERD canvas is a sheet of baking paper
+   PICTURE: illustrated shopfront, animated storyline scenes, live ERD canvas
+   COLOUR and TYPE: strawberry milk pink, lavender, mint, butter on cream; Fredoka + Nunito
+   LAYOUT: one screen at a time; missions use pantry | canvas | recipe card */
+:root{color-scheme:light;--bg:#FFF7FA;--card:#fff;--ink:#4A3550;--soft:#7D6886;--pink:#F6A6C1;--pink2:#FDE1EB;--pinkD:#D6668E;--lav:#C9B6F2;--lav2:#EEE7FD;--lavD:#7E63C4;--mint:#A8E3CF;--mint2:#E3F7EF;--mintD:#2F9C77;--butter:#FFE59E;--butter2:#FFF6D6;--peach:#FFC7A8;--red:#E5536F;--red2:#FDE3E8;--line:#EBDDE6;--shadow:0 10px 30px -12px rgba(150,90,130,.35)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:hidden}
+h1,h2,h3,.fred{font-family:Fredoka,Nunito,sans-serif;font-weight:600;margin:0;line-height:1.1}
+h1{font-size:clamp(34px,5vw,52px);text-wrap:balance}h2{font-size:28px}h3{font-size:19px}
+button,input,select{font:inherit;color:inherit}
+input[type=text],input[type=password],input:not([type]),select.inp{font-size:16px;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:#fff;width:100%;outline:none;transition:border-color .2s}
+input:focus{border-color:var(--lav)}
+label{font-weight:700;font-size:14px;color:var(--soft);display:block;margin:10px 0 6px}
+.btn{border:0;border-radius:999px;padding:12px 22px;min-height:44px;font-weight:800;cursor:pointer;background:var(--pink);color:#4a1c30;box-shadow:0 4px 0 #e48aaa;transition:transform .12s,box-shadow .12s,filter .2s;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn:hover{filter:brightness(1.04);transform:translateY(-1px)}.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #e48aaa}
+.btn.lav{background:var(--lav);box-shadow:0 4px 0 #a993dc;color:#2e1f55}.btn.mint{background:var(--mint);box-shadow:0 4px 0 #7fcab0;color:#164a39}
+.btn.ghost{background:#fff;box-shadow:0 0 0 2px var(--line) inset;color:var(--ink)}.btn.small{padding:6px 14px;min-height:34px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+:focus-visible{outline:3px solid var(--lavD);outline-offset:2px}
+.card{background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:22px}
+.screen{display:none;min-height:100vh}.screen.on{display:block;animation:fadeUp .45s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(18px,4vw,48px)}
+.muted{color:var(--soft)}.err{color:var(--red);font-weight:700;min-height:1.5em}
+.chip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:6px 12px;margin:3px;background:var(--lav2);font-weight:700;font-size:14px;cursor:pointer;transition:transform .15s,background .2s}
+.chip:hover{transform:translateY(-2px) scale(1.04)}.chip.on{background:var(--pink);color:#4a1c30}.chip.used{background:var(--mint2);color:var(--mintD)}
+.chip.ent{background:#fff;box-shadow:0 0 0 2px var(--lav) inset}.chip.ent.used{box-shadow:0 0 0 2px var(--mint) inset}
+/* HOME */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:center}
+.hero p{font-size:18px;max-width:34em}
+.hero .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.hero svg{width:100%;height:auto}
+.float{animation:bob 3s ease-in-out infinite}.float2{animation:bob 3.6s ease-in-out .5s infinite}
+@keyframes bob{50%{transform:translateY(-10px)}}
+.sprk{animation:fall 6s linear infinite}
+@keyframes fall{from{transform:translateY(-40px) rotate(0)}to{transform:translateY(420px) rotate(360deg)}}
+.steam{animation:steam 2.6s ease-in-out infinite;opacity:.0}
+@keyframes steam{0%{opacity:0;transform:translateY(10px)}40%{opacity:.8}100%{opacity:0;transform:translateY(-26px)}}
+.mini-lb{margin-top:28px}
+.foot{margin-top:30px;font-size:14px}.foot a{color:var(--soft);cursor:pointer;text-decoration:underline}
+/* LOGIN */
+.center{max-width:480px;margin:6vh auto}
+/* STORY */
+.story{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px;align-items:start}
+.stage{background:linear-gradient(#FFF0F5,#F3ECFF);border-radius:26px;overflow:hidden;aspect-ratio:600/380;position:relative;box-shadow:var(--shadow)}
+.stage svg{width:100%;height:100%;display:block}
+.scene-text{font-size:17px}.scene-text b{background:var(--butter2);padding:0 4px;border-radius:6px}
+.dots{display:flex;gap:8px;margin:16px 0}.dots i{width:12px;height:12px;border-radius:50%;background:var(--line);cursor:pointer;transition:all .3s}.dots i.on{background:var(--pink);width:30px;border-radius:8px}
+.pop{animation:pop .55s cubic-bezier(.3,1.6,.5,1) both;transform-box:fill-box;transform-origin:center}
+@keyframes pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+.slideL{animation:slideL 1.2s ease-out both}@keyframes slideL{from{transform:translateX(-240px)}to{transform:none}}
+.slideR{animation:slideR 1.6s ease-out both}@keyframes slideR{from{transform:translateX(300px)}to{transform:none}}
+.fly{animation:fly 2.4s ease-in-out infinite}@keyframes fly{0%{transform:translate(0,0);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translate(220px,-20px);opacity:0}}
+.drop{animation:drop .8s cubic-bezier(.3,1.5,.6,1) both}@keyframes drop{from{transform:translateY(-120px);opacity:0}to{transform:none;opacity:1}}
+.dash{stroke-dasharray:6 6;animation:dash 1s linear infinite}@keyframes dash{to{stroke-dashoffset:-12}}
+.wig{animation:wig 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:top center}@keyframes wig{50%{transform:rotate(8deg)}}
+.pulse{animation:pulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes pulse{50%{transform:scale(1.12)}}
+details.sheet{margin-top:22px}details.sheet summary{cursor:pointer;font-weight:800;color:var(--lavD)}
+.sheettext p{margin:.6em 0}
+/* TOP BAR */
+.bar{position:sticky;top:0;z-index:20;background:rgba(255,247,250,.92);backdrop-filter:blur(6px);border-bottom:2px solid var(--line);display:flex;align-items:center;gap:14px;padding:8px 16px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;font-family:Fredoka;font-weight:700;font-size:19px}
+.steps{display:flex;gap:6px;align-items:center;font-weight:800;font-size:14px}
+.steps span{padding:6px 12px;border-radius:999px;background:#fff;box-shadow:0 0 0 2px var(--line) inset;color:var(--soft)}
+.steps span.on{background:var(--pink);box-shadow:none;color:#4a1c30}.steps span.done{background:var(--mint);box-shadow:none;color:#164a39}
+.who{margin-left:auto;font-size:14px;text-align:right;line-height:1.2}
+.timer{display:flex;align-items:center;gap:8px;font-family:Fredoka;font-size:22px;font-weight:600}
+.timer svg{width:42px;height:42px;transform:rotate(-90deg)}.timer.warn{color:var(--red)}.timer.warn svg{animation:pulse 1s infinite}
+/* MISSION LAYOUT */
+.mgrid{display:grid;grid-template-columns:250px minmax(0,1fr) 320px;gap:14px;padding:14px;height:calc(100vh - 62px)}
+.panel{background:#fff;border-radius:20px;box-shadow:var(--shadow);padding:16px;overflow:auto}
+.panel h3{margin-bottom:8px}.panel .sec{margin-bottom:16px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tool{flex:1;border:0;border-radius:14px;padding:10px 6px;background:var(--lav2);font-weight:800;cursor:pointer;min-height:44px;font-size:14px}
+.tool.on{background:var(--lav);color:#2e1f55;box-shadow:0 3px 0 #a993dc}
+.canvasbox{position:relative;border-radius:20px;overflow:auto;background:#FFFDF8;box-shadow:var(--shadow)}
+#erd{display:block;touch-action:none;user-select:none}
+.cvhint{position:sticky;left:12px;top:12px;z-index:3;display:inline-block;margin:12px;background:var(--butter);padding:8px 14px;border-radius:999px;font-weight:800;font-size:14px;box-shadow:var(--shadow)}
+.zoom{position:sticky;float:right;right:12px;top:12px;z-index:3;margin:12px;display:flex;gap:6px}
+.zoom button{width:38px;height:38px;border-radius:12px;border:0;background:#fff;box-shadow:var(--shadow);font-weight:900;cursor:pointer}
+.legend{font-size:13px;display:grid;grid-template-columns:54px 1fr;gap:6px 8px;align-items:center}
+.legend svg{width:54px;height:30px}
+.row{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:12px;background:var(--bg);margin:5px 0;font-weight:700;font-size:14px}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.tg{border:0;border-radius:10px;padding:4px 8px;font-size:12px;font-weight:800;cursor:pointer;background:#fff;box-shadow:0 0 0 1.5px var(--line) inset;color:var(--soft)}
+.tg.on{background:var(--butter);box-shadow:none;color:#6b4d00}.tg.on.m{background:var(--lav)}.tg.on.f{background:var(--mint)}
+.x{border:0;background:none;color:var(--soft);cursor:pointer;font-size:18px;width:28px;height:28px;border-radius:8px}.x:hover{background:var(--red2);color:var(--red)}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;gap:3px;margin:4px 0 8px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;padding:7px 4px;font-weight:800;cursor:pointer;font-size:14px}
+.seg button.on{background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.08);color:var(--pinkD)}
+.side{border:2px solid var(--line);border-radius:16px;padding:10px 12px;margin:10px 0}
+.side .t{font-weight:800;font-size:14px}
+.count{display:flex;gap:8px;flex-wrap:wrap}.count div{flex:1;background:var(--bg);border-radius:14px;padding:8px;text-align:center;font-size:12px;font-weight:700;color:var(--soft)}.count b{display:block;font-family:Fredoka;font-size:24px;color:var(--ink)}
+.mfoot{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}
+/* SCHEMA */
+.tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;align-content:start}
+.tcard{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px;border:3px solid transparent;transition:border-color .2s;animation:fadeUp .35s ease}
+.tcard.act{border-color:var(--pink)}
+.tcard input{font-family:Fredoka;font-weight:600;text-transform:uppercase;padding:8px 10px;font-size:16px}
+.notation{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--butter2);border-radius:10px;padding:8px;margin-top:8px;word-break:break-word}
+.notation u{text-decoration-thickness:2px}
+.newt{border:3px dashed var(--lav);background:transparent;border-radius:18px;min-height:140px;font-family:Fredoka;font-size:20px;color:var(--lavD);cursor:pointer}
+/* RESULT */
+.res{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:24px;align-items:start}
+.donut{position:relative;width:min(300px,80vw);aspect-ratio:1;margin:0 auto}
+.donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.donut .num{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.donut .num b{font-family:Fredoka;font-size:68px;line-height:1}.donut .num span{display:block;color:var(--soft);font-weight:700}
+.catrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 64px;gap:10px;align-items:center;margin:9px 0;font-size:14px;font-weight:700}
+.track{height:12px;background:var(--bg);border-radius:8px;overflow:hidden}.track i{display:block;height:100%;border-radius:8px;background:var(--pink);width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.catrow .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{background:var(--lav2);border-radius:16px;padding:14px 16px;margin-top:16px}
+.lb li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;margin:4px 0;background:var(--bg);font-weight:700}
+.lb ol{list-style:none;padding:0;margin:0}.lb .rk{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-family:Fredoka;background:#fff}
+.lb .g{background:#FFE08A}.lb .s{background:#E5E1EE}.lb .b{background:#F7C9A6}.lb .sc{margin-left:auto;font-family:Fredoka;font-size:18px}
+/* REVIEW */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.tabs button{border:0;border-radius:999px;padding:10px 18px;font-weight:800;background:#fff;box-shadow:0 0 0 2px var(--line) inset;cursor:pointer}
+.tabs button.on{background:var(--lav);box-shadow:none}
+.rvgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px}
+.rvbox{height:70vh;overflow:auto;border-radius:20px;background:#FFFDF8;box-shadow:var(--shadow)}
+.fb li{margin:6px 0}.fb ul{padding-left:18px;margin:6px 0}
+.ok{color:var(--mintD);font-weight:800}.bad{color:var(--red);font-weight:800}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:700;margin:8px 0}.key i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
+.col-ok{background:var(--mint2)}.col-bad{background:var(--red2);text-decoration:line-through}
+/* DASHBOARD */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stat{background:#fff;border-radius:18px;padding:16px;box-shadow:var(--shadow)}.stat b{font-family:Fredoka;font-size:36px;display:block}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.hist{display:flex;align-items:flex-end;gap:4px;height:180px;padding-top:10px}
+.hist div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px;font-weight:700;color:var(--soft)}
+.hist i{display:block;width:100%;background:var(--lav);border-radius:4px 4px 0 0;transition:height 1s}
+table.t{width:100%;border-collapse:collapse;font-size:14px}table.t th,table.t td{padding:8px;border-bottom:1px solid var(--line);text-align:left}table.t td.n{text-align:right;font-variant-numeric:tabular-nums}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700}
+.switch{width:52px;height:30px;border-radius:999px;border:0;background:var(--line);position:relative;cursor:pointer;transition:background .2s;flex:none}
+.switch::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 2px 4px rgba(0,0,0,.15)}
+.switch.on{background:var(--mintD)}.switch.on::after{left:26px}
+/* MODAL / TOAST / DRAWER */
+.modal{position:fixed;inset:0;background:rgba(74,53,80,.35);display:none;place-items:center;z-index:50;padding:16px}
+.modal.on{display:grid;animation:fadeUp .25s}
+.modal .card{max-width:520px;width:100%}
+.toast{visibility:hidden;position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-weight:800;z-index:60;transition:transform .35s cubic-bezier(.3,1.4,.5,1);max-width:90vw}
+.toast.on{visibility:visible;transform:translateX(-50%) translateY(0)}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(520px,92vw);background:#fff;z-index:40;box-shadow:-20px 0 40px rgba(120,70,110,.2);transform:translateX(105%);transition:transform .35s ease;overflow:auto;padding:22px}
+.drawer.on{transform:none}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:70}
+.oven-glow{animation:glow 1.2s ease-in-out infinite alternate}@keyframes glow{from{fill:#FFD7A8}to{fill:#FFB27A}}
+.rise{animation:rise 2.4s ease-in-out infinite}@keyframes rise{0%{transform:translateY(14px)}60%,100%{transform:translateY(0)}}
+textarea{font:16px/1.5 Nunito,sans-serif;width:100%;min-height:120px;padding:12px 14px;border:2px solid var(--line);border-radius:14px;outline:none;resize:vertical}textarea:focus{border-color:var(--lav)}
+.fsgate{position:fixed;inset:0;z-index:48;background:rgba(255,247,250,.97);display:none;place-items:center;text-align:center;padding:20px}.fsgate.on{display:grid}
+.idot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}.idot.Green{background:#2F9C77}.idot.Yellow{background:#F2B705}.idot.Red{background:#E5536F}
+.notice{background:var(--butter2);border-radius:14px;padding:10px 14px;font-size:14px;margin:14px 0 0}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
+@media(max-width:1000px){.mgrid{grid-template-columns:minmax(0,1fr);height:auto}.canvasbox{height:70vh}.rvgrid,.res,.story,.hero,.dgrid{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<section class="screen on" id="s-home"><div class="wrap">
+  <div class="hero">
+    <div>
+      <p class="fred" style="color:var(--pinkD);font-size:18px;margin:0 0 8px">TUTORIAL · Practice how to use the platform</p>
+      <h1>Practice run: Sunny College</h1>
+      <p class="muted">Watch the college's story, then build its ERD in Chen notation and turn it into relational tables. You get your marks the moment you submit.</p>
+      <div class="acts">
+        <button class="btn" data-go="login">Start the lab</button>
+        <button class="btn lav" data-go="lookup">Check my result</button>
+        <button class="btn ghost" data-go="story-free">Watch the story only</button>
+      </div>
+      <p class="err" id="home-msg"></p>
+      <div class="mini-lb" id="home-lb"></div>
+      <p class="foot"><a data-go="dash">Lecturer dashboard</a></p>
+    </div>
+    <svg viewBox="0 0 560 460" role="img" aria-label="Illustrated bakery shopfront">
+      <defs>
+        <pattern id="awn" width="56" height="10" patternUnits="userSpaceOnUse"><rect width="28" height="10" fill="#F6A6C1"/><rect x="28" width="28" height="10" fill="#fff"/></pattern>
+        <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFF3C4"/><stop offset="1" stop-color="#FFF3C4" stop-opacity="0"/></radialGradient>
+      </defs>
+      <circle cx="430" cy="90" r="120" fill="url(#sun)"/>
+      <ellipse cx="280" cy="432" rx="250" ry="20" fill="#F3E3EC"/>
+      <rect x="70" y="120" width="420" height="300" rx="18" fill="#FFF" stroke="#EBDDE6" stroke-width="4"/>
+      <rect x="70" y="120" width="420" height="40" rx="14" fill="#C9B6F2"/>
+      <text x="280" y="148" text-anchor="middle" font-family="Fredoka" font-size="24" font-weight="700" fill="#2e1f55">Sunny College · PRACTICE</text>
+      <path d="M60 160h440v40c0 14-12 22-27.5 22S445 214 445 200c0 14-12 22-27.5 22S390 214 390 200c0 14-12 22-27.5 22S335 214 335 200c0 14-12 22-27.5 22S280 214 280 200c0 14-12 22-27.5 22S225 214 225 200c0 14-12 22-27.5 22S170 214 170 200c0 14-12 22-27.5 22S115 214 115 200c0 14-12 22-27.5 22S60 214 60 200z" fill="url(#awn)" stroke="#E48AAA" stroke-width="3"/>
+      <rect x="100" y="240" width="230" height="140" rx="14" fill="#E3F7EF" stroke="#A8E3CF" stroke-width="4"/>
+      <rect x="110" y="330" width="210" height="8" rx="4" fill="#A8E3CF"/>
+      <g class="float"><rect x="125" y="290" width="54" height="40" rx="8" fill="#FFC7A8"/><rect x="125" y="282" width="54" height="14" rx="7" fill="#fff"/><circle cx="152" cy="278" r="7" fill="#E5536F"/></g>
+      <g class="float2"><ellipse cx="225" cy="316" rx="34" ry="16" fill="#E9B97A"/><path d="M200 312q25-14 50 0" stroke="#C98E4E" stroke-width="3" fill="none"/></g>
+      <g class="float"><circle cx="290" cy="312" r="18" fill="#F2CF9A"/><circle cx="284" cy="306" r="3" fill="#7A4A2A"/><circle cx="296" cy="316" r="3" fill="#7A4A2A"/><circle cx="288" cy="320" r="2.5" fill="#7A4A2A"/></g>
+      <rect x="360" y="240" width="100" height="180" rx="12" fill="#FDE1EB" stroke="#F6A6C1" stroke-width="4"/>
+      <circle cx="440" cy="335" r="6" fill="#D6668E"/>
+      <rect x="374" y="256" width="72" height="44" rx="8" fill="#fff"/><text x="410" y="284" text-anchor="middle" font-family="Fredoka" font-size="16" fill="#2F9C77">OPEN</text>
+      <g transform="translate(470 330)"><g class="float"><path d="M-30 30l8 50h44l8-50z" fill="#C9B6F2"/><path d="M-36 32c-6-30 20-46 36-46s42 16 36 46z" fill="#FDE1EB" stroke="#F6A6C1" stroke-width="3"/><circle cx="0" cy="-20" r="8" fill="#E5536F"/><circle cx="-12" cy="8" r="3" fill="#4A3550"/><circle cx="12" cy="8" r="3" fill="#4A3550"/><path d="M-6 18q6 6 12 0" stroke="#4A3550" stroke-width="2.5" fill="none" stroke-linecap="round"/></g></g>
+      <g fill="#fff" opacity=".9"><path class="steam" d="M220 260q-8-12 0-24t0-24" stroke="#fff" stroke-width="5" fill="none"/><path class="steam" style="animation-delay:1.2s" d="M236 262q-8-12 0-24t0-24" stroke="#fff" stroke-width="5" fill="none"/></g>
+      <g><rect class="sprk" x="40" y="0" width="5" height="14" rx="2.5" fill="#F6A6C1"/><rect class="sprk" style="animation-delay:-2s" x="520" y="0" width="5" height="14" rx="2.5" fill="#A8E3CF"/><rect class="sprk" style="animation-delay:-4s" x="20" y="0" width="5" height="14" rx="2.5" fill="#FFE59E"/><rect class="sprk" style="animation-delay:-3s" x="540" y="0" width="5" height="14" rx="2.5" fill="#C9B6F2"/></g>
+    </svg>
+  </div>
+</div></section>
+
+<!-- ============ LOGIN ============ -->
+<section class="screen" id="s-login"><div class="wrap"><div class="card center">
+  <h2>Sign in to your workstation</h2>
+  <p class="muted">Use your real details. Each matric number can submit only once.</p>
+  <form id="f-login">
+    <label for="in-name">Full name</label><input id="in-name" autocomplete="name" required>
+    <label for="in-matric">Matric number</label><input id="in-matric" required>
+    <label for="in-cls">Section</label><select id="in-cls" class="inp" required><option value="" disabled selected>Choose your section</option><option>Sec 1</option><option>Sec 2</option><option>Sec 3</option><option>Sec 4</option><option>Sec 5</option><option>Sec 6</option></select>
+    <p class="notice">To keep the lab fair, this page works in fullscreen and records tab switching, copy and paste, right clicks and how the mouse is used. Your lecturer may ask you to explain your answers.</p>
+    <p class="err" id="login-err"></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Continue</button><button class="btn ghost" type="button" data-go="home">Back</button></div>
+  </form>
+</div></div></section>
+
+<!-- ============ STORY ============ -->
+<section class="screen" id="s-story"><div class="wrap">
+  <p class="fred" style="color:var(--pinkD);margin:0 0 6px" id="story-kicker">The story of Sunny College</p>
+  <div class="story">
+    <div>
+      <div class="stage" id="stage"></div>
+      <div class="dots" id="dots"></div>
+    </div>
+    <div>
+      <h2 id="scene-title"></h2>
+      <div class="scene-text" id="scene-text"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
+        <button class="btn ghost" id="sc-prev">Back</button>
+        <button class="btn" id="sc-next">Next scene</button>
+        <button class="btn mint" id="sc-play">Replay scene</button>
+      </div>
+      <details class="sheet"><summary>Read the full lab sheet (scenario and business process)</summary><div class="sheettext" id="sheet1"></div></details>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ MISSION BAR ============ -->
+<header class="bar" id="mbar" style="display:none">
+  <div class="logo"><svg width="30" height="30" viewBox="0 0 40 40"><path d="M10 22l3 14h14l3-14z" fill="#C9B6F2"/><path d="M7 23c-2-10 6-16 13-16s15 6 13 16z" fill="#FDE1EB" stroke="#F6A6C1" stroke-width="2"/><circle cx="20" cy="8" r="4" fill="#E5536F"/></svg>ERD Lab · Practice</div>
+  <div class="steps"><span id="st1">1 · ERD</span><span id="st2">2 · Schema</span><span id="st3">3 · Submit</span></div>
+  <button class="btn ghost small" id="open-drawer">Story &amp; lab sheet</button>
+  <div class="timer" id="timer" title="Time left"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="17" fill="none" stroke="#EBDDE6" stroke-width="5"/><circle id="tring" cx="21" cy="21" r="17" fill="none" stroke="#F6A6C1" stroke-width="5" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="0"/></svg><span id="tleft">--:--</span></div>
+  <div class="who" id="who"></div>
+  <button class="btn mint small" id="to-m2">Lock ERD &amp; go to Mission 2</button><button class="btn small" id="bar-submit" style="display:none">Submit to lecturer</button>
+</header>
+
+<!-- ============ MISSION 1: ERD ============ -->
+<section class="screen" id="s-m1">
+  <div class="mgrid">
+    <aside class="panel">
+      <div class="sec"><h3>Mission 1: Draw the ERD</h3><p class="muted" style="font-size:14px;margin:4px 0 0">Chen notation. Add entities, give them attributes, then link them with relationships.</p></div>
+      <div class="sec"><div class="tools"><button class="tool on" data-tool="move" title="Shortcut V">Select &amp; move</button><button class="tool" data-tool="connect" title="Shortcut C">Add relationship</button></div></div>
+      <div class="sec"><h3>Pantry of entities</h3><p class="muted" style="font-size:13px;margin:0 0 6px">Not every item belongs in the ERD. Choose carefully.</p><div id="entbank"></div></div>
+      <div class="sec"><div class="count" id="counts"></div></div>
+      <div class="sec" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="undo">Undo</button><button class="btn ghost small" id="redo">Redo</button><button class="btn ghost small" id="tidy">Tidy attributes</button></div>
+    </aside>
+    <div class="canvasbox" id="cvbox">
+      <div class="zoom"><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button></div>
+      <div class="cvhint" id="cvhint">Pick an entity from the pantry to start</div>
+      <svg id="erd" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <aside class="panel" id="insp"></aside>
+  </div>
+</section>
+
+<!-- ============ MISSION 2: SCHEMA ============ -->
+<section class="screen" id="s-m2">
+  <div class="mgrid" style="grid-template-columns:260px minmax(0,1fr)">
+    <aside class="panel">
+      <div class="sec"><h3>Mission 2: Relational schema</h3><p class="muted" style="font-size:14px;margin:4px 0 0">Make one table at a time. Click a table, then click columns below to add them. Mark the primary key (PK) and every foreign key (FK). A table counts only when its columns, PK and FKs are all correct. Your best 5 correct tables count, and at least 3 of them must be tables that have a foreign key.</p></div>
+      <div class="sec"><h3>Column pantry</h3><div id="colbank"></div></div>
+      <div class="sec" style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn ghost small" id="peek">Peek at my ERD</button>
+        <button class="btn ghost small" id="fromerd">Create empty tables from my entities</button>
+      </div>
+    </aside>
+    <div style="overflow:auto;padding:4px">
+      <div class="tables" id="tables"></div>
+      <div class="mfoot"><button class="btn" id="submit">Submit to lecturer</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RESULT ============ -->
+<section class="screen" id="s-result"><div class="wrap">
+  <div class="res">
+    <div class="card" style="text-align:center">
+      <p class="fred" style="color:var(--pinkD);margin:0" id="res-hello">Fresh out of the oven!</p>
+      <div class="donut"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="#FDE1EB" stroke-width="14"/><circle id="dring" cx="60" cy="60" r="50" fill="none" stroke="#F6A6C1" stroke-width="14" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" style="transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)"/></svg><div class="num"><div><b id="res-num">0</b><span id="res-of">out of 100</span></div></div></div>
+      <p style="font-weight:800" id="res-split"></p>
+      <div id="res-note"></div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn lav" id="res-review" style="display:none">See my review</button><button class="btn ghost" data-go="home">Home</button></div>
+    </div>
+    <div>
+      <div class="card"><h3>Marks by topic</h3><div id="res-cats"></div></div>
+      <div class="card lb" id="res-lb" style="margin-top:16px;display:none"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ LOOKUP ============ -->
+<section class="screen" id="s-lookup"><div class="wrap"><div class="card center">
+  <h2>Check my result</h2>
+  <p class="muted">Enter the same name and matric number you used when you submitted.</p>
+  <form id="f-lookup">
+    <label for="lk-name">Full name</label><input id="lk-name" required>
+    <label for="lk-matric">Matric number</label><input id="lk-matric" required>
+    <p class="err" id="lk-err"></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Show my result</button><button class="btn ghost" type="button" data-go="home">Back</button></div>
+  </form>
+</div></div></section>
+
+<!-- ============ REVIEW ============ -->
+<section class="screen" id="s-review"><div class="wrap" style="max-width:1400px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Your review</h2><button class="btn ghost small" data-go="result">Back to my marks</button></div>
+  <div class="tabs" id="rvtabs"><button class="on" data-rv="mine">My ERD (marked)</button><button data-rv="model">Model ERD</button><button data-rv="schema">Relational schema</button></div>
+  <div class="rvgrid">
+    <div>
+      <div class="key" id="rvkey"></div>
+      <div class="rvbox" id="rvbox"></div>
+    </div>
+    <aside class="panel fb" id="rvfb" style="max-height:76vh"></aside>
+  </div>
+</div></section>
+
+<!-- ============ DASHBOARD ============ -->
+<section class="screen" id="s-dash"><div class="wrap">
+  <div id="dash-login" class="card center"><h2>Lecturer dashboard</h2><p class="muted">Enter the PIN from the Settings tab of your Google Sheet.</p>
+    <form id="f-pin"><label for="pin">PIN</label><input id="pin" type="password" required><p class="err" id="pin-err"></p><div style="display:flex;gap:10px"><button class="btn lav">Open dashboard</button><button class="btn ghost" type="button" data-go="home">Back</button></div></form></div>
+  <div id="dash-body" style="display:none"></div>
+</div></section>
+
+<!-- ============ OVERLAYS ============ -->
+<div class="modal" id="modal"><div class="card" id="modal-card"></div></div>
+<div class="toast" id="toast"></div>
+<div class="fsgate" id="fsgate"><div class="card" style="max-width:460px"><h2>Lab paused</h2><p class="muted">Leaving fullscreen is recorded. Go back to fullscreen to continue. Your timer is still running.</p><button class="btn" id="fs-back">Back to fullscreen</button></div></div>
+<aside class="drawer" id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Lab sheet</h2><button class="btn ghost small" id="close-drawer">Close</button></div><div class="sheettext" id="sheet2"></div></aside>
+<canvas id="confetti"></canvas>
+
+<script>
+/* PRACTICE / TUTORIAL KEY – Sunny College (not Lab 8) */
+var ANSWER_KEY = {
+  marking: {
+    entities:      { label: 'Entities',                          perItem: 0.5, group: 'erd' },
+    attributes:    { label: 'Attributes',                        perItem: 0.5, group: 'erd' },
+    optional:      { label: 'Optional participation (circles)',  perItem: 0.1, group: 'erd' },
+    relationships: { label: 'Relationships with cardinality',    perItem: 0.5, group: 'erd' },
+    schema:        { label: 'Relational schema (best 5 tables)', perItem: 0.2, group: 'schema', bestOf: 5, minWithFK: 3 }
+  },
+  strictAttributes: true, penaliseExtras: true, schemaRequireFK: true,
+  entities: {
+    DEPARTMENT: { attrs: ['dept_code', 'dept_name'], key: ['dept_code'] },
+    LECTURER:   { attrs: ['lecturer_id', 'name', 'email'], key: ['lecturer_id'] },
+    COURSE:     { attrs: ['course_code', 'course_name', 'credit_hour'], key: ['course_code'] },
+    STUDENT:    { attrs: ['matric_no', 'name', 'programme', 'phone'], key: ['matric_no'], multi: ['phone'] }
+  },
+  relationships: [
+    { a: 'DEPARTMENT', b: 'LECTURER', name: 'employs',  card: [['1', 'M']], partA: ['T'], partB: ['T'] },
+    { a: 'LECTURER',   b: 'COURSE',   name: 'teaches',  card: [['1', 'M']], partA: ['P'], partB: ['T'] },
+    { a: 'LECTURER',   b: 'STUDENT',  name: 'advises',  card: [['1', 'M']], partA: ['P'], partB: ['T'] },
+    { a: 'STUDENT',    b: 'COURSE',   name: 'enrols',   card: [['M', 'M']], partA: ['T'], partB: ['P'], attrs: ['mark', 'grade'] }
+  ],
+  schema: [
+    { name: 'DEPARTMENT',    cols: ['dept_code', 'dept_name'], pk: ['dept_code'], fk: [] },
+    { name: 'LECTURER',      cols: ['lecturer_id', 'name', 'email', 'dept_code'], pk: ['lecturer_id'], fk: ['dept_code'] },
+    { name: 'COURSE',        cols: ['course_code', 'course_name', 'credit_hour', 'lecturer_id'], pk: ['course_code'], fk: ['lecturer_id'] },
+    { name: 'STUDENT',       cols: ['matric_no', 'name', 'programme', 'advisor_id'], pk: ['matric_no'], fk: ['advisor_id'] },
+    { name: 'ENROLMENT',     cols: ['matric_no', 'course_code', 'mark', 'grade'], pk: ['matric_no', 'course_code'], fk: ['matric_no', 'course_code'] },
+    { name: 'STUDENT_PHONE', cols: ['matric_no', 'phone'], pk: ['matric_no', 'phone'], fk: ['matric_no'] }
+  ],
+  schemaVariants: [],
+  wrongEntityHints: {
+    ENROLMENT: 'Enrolment is the M:N relationship between STUDENT and COURSE (with mark and grade on the diamond), not an entity in the ERD.',
+    MARK:      'mark is an attribute of the enrols relationship.',
+    PHONE:     'phone is a multivalued attribute of STUDENT (double oval).',
+    CLASSROOM: 'Classrooms are not described in the scenario.',
+    SEMESTER:  'Semesters are not described in the scenario.'
+  },
+  modelLayout: {
+    entities: { DEPARTMENT: [260, 260], LECTURER: [860, 260], COURSE: [1460, 640], STUDENT: [860, 900] },
+    relationships: { 'DEPARTMENT|LECTURER': [560, 260], 'LECTURER|COURSE': [1160, 450], 'LECTURER|STUDENT': [860, 580], 'STUDENT|COURSE': [1160, 900] }
+  }
+};
+
+/****************************************************************
+ *  MY BAKERY – LAB 8 ERD PLATFORM  (Google Apps Script backend)
+ *  You do not need to edit this file. Marks and answers are in AnswerKey.gs.
+ ****************************************************************/
+
+var SHEET_SUBMISSIONS = 'Submissions';
+var SHEET_SETTINGS = 'Settings';
+var SHEET_DASHBOARD = 'Dashboard';
+
+var DEFAULT_SETTINGS = [
+  ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
+  ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
+  ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
+  ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
+  ['ERD_MINUTES', 45, 'Time for Mission 1 (ERD). Put 0 for no timer.'],
+  ['SCHEMA_MINUTES', 30, 'Time for Mission 2 (schema). Put 0 for no timer.'],
+  ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
+];
+
+// These are filled in by init_() once AnswerKey.gs is loaded.
+var CATS, HEADERS, MAXES, COL_TIME, COL_INTEG, COL_FLAGS, COL_EXPL;
+function init_() {
+  if (CATS) return;
+  var M = ANSWER_KEY.marking;
+  CATS = Object.keys(M).map(function (id) { return [id, M[id].label, M[id].group || 'erd']; });
+  MAXES = maxMarks_(ANSWER_KEY);
+  HEADERS = ['Timestamp', 'Name', 'Matric No', 'Section', 'ERD (' + MAXES.erd + ')', 'Schema (' + MAXES.schema + ')', 'Total (' + MAXES.total + ')']
+    .concat(CATS.map(function (c) { return c[1] + ' (' + MAXES.cats[c[0]] + ')'; }))
+    .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'Answer (do not edit)']);
+  COL_TIME = 7 + CATS.length; COL_INTEG = COL_TIME + 1; COL_FLAGS = COL_TIME + 2; COL_EXPL = COL_TIME + 3;
+}
+function maxMarks_(KEY) {
+  var q = { entities: Object.keys(KEY.entities).length, attributes: 0, optional: 0, relationships: KEY.relationships.length,
+    schema: (KEY.marking.schema && KEY.marking.schema.bestOf) || KEY.schema.length };
+  Object.keys(KEY.entities).forEach(function (n) { q.attributes += KEY.entities[n].attrs.length; });
+  KEY.relationships.forEach(function (k) { q.attributes += (k.attrs || []).length; if (k.partA[0] === 'P') q.optional++; if (k.partB[0] === 'P') q.optional++; });
+  var out = { qty: q, cats: {}, erd: 0, schema: 0, total: 0 };
+  Object.keys(KEY.marking).forEach(function (id) {
+    var m = KEY.marking[id], v = round2_((q[id] || 0) * m.perItem);
+    out.cats[id] = v; out[m.group === 'schema' ? 'schema' : 'erd'] += v;
+  });
+  out.erd = round2_(out.erd); out.schema = round2_(out.schema); out.total = round2_(out.erd + out.schema);
+  return out;
+}
+
+/* =============================================================
+ *  WEB APP
+ * ============================================================= */
+function doGet() {
+  init_();
+  setup_();
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('My Bakery ERD Lab')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('🧁 Lab 8')
+    .addItem('Set up / repair the tabs', 'menuSetup')
+    .addSeparator()
+    .addItem('Release answers to students', 'menuRelease')
+    .addItem('Hide answers again', 'menuHide')
+    .addItem('Show leaderboard', 'menuLeaderOn')
+    .addItem('Hide leaderboard', 'menuLeaderOff')
+    .addSeparator()
+    .addItem('Refresh Dashboard tab', 'menuDashboard')
+    .addItem('Re-mark all submissions (after changing AnswerKey)', 'menuRegrade')
+    .addToUi();
+}
+function menuSetup() { setup_(); toast_('Tabs are ready.'); }
+function menuRelease() { setSetting_('RELEASE_ANSWERS', true); toast_('Answers released. Students can now open their review.'); }
+function menuHide() { setSetting_('RELEASE_ANSWERS', false); toast_('Answers hidden.'); }
+function menuLeaderOn() { setSetting_('SHOW_LEADERBOARD', true); toast_('Leaderboard is visible.'); }
+function menuLeaderOff() { setSetting_('SHOW_LEADERBOARD', false); toast_('Leaderboard hidden.'); }
+function menuDashboard() { buildDashboardTab_(); toast_('Dashboard tab updated.'); }
+function menuRegrade() {
+  init_();
+  var sh = sheet_(SHEET_SUBMISSIONS), n = sh.getLastRow();
+  for (var r = 2; r <= n; r++) {
+    var json = sh.getRange(r, HEADERS.length).getValue();
+    if (!json) continue;
+    var g = gradeAnswer_(JSON.parse(json), ANSWER_KEY);
+    sh.getRange(r, 5, 1, 3 + CATS.length).setValues([[g.erd, g.schema, g.total].concat(CATS.map(function (c) { return g.cats[c[0]].score; }))]);
+  }
+  toast_('Re-marked ' + Math.max(0, n - 1) + ' submissions.');
+}
+function toast_(m) { SpreadsheetApp.getActive().toast(m, 'Lab 8', 6); }
+
+/* =============================================================
+ *  CALLED FROM THE WEB PAGE
+ * ============================================================= */
+function apiConfig() {
+  init_();
+  var s = settings_();
+  return {
+    labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
+    erdMinutes: Number(s.ERD_MINUTES) || 0, schemaMinutes: Number(s.SCHEMA_MINUTES) || 0,
+    max: MAXES, cats: CATS
+  };
+}
+
+function apiCheckMatric(matric) {
+  matric = normMatric_(matric);
+  if (!matric) return { ok: false, msg: 'Please enter your matric number.' };
+  if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
+  if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
+  return { ok: true };
+}
+
+function apiSubmit(payload) {
+  init_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var s = settings_();
+    if (!s.LAB_OPEN) return { ok: false, msg: 'The lab is closed. Your answer was not saved. Please tell your lecturer.' };
+    var st = payload.student || {};
+    var matric = normMatric_(st.matric);
+    if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
+    if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    var g = gradeAnswer_(payload, ANSWER_KEY);
+    var ig = computeIntegrity_(payload.integrity || {}, Math.round(g.total / MAXES.total * 100), payload.timeUsed || 0);
+    var json = JSON.stringify({ student: st, erd: payload.erd, schema: payload.schema, timeUsed: payload.timeUsed, integrity: payload.integrity || {} });
+    var row = [new Date(), String(st.name).trim(), matric, String(st.cls || '').trim(), g.erd, g.schema, g.total]
+      .concat(CATS.map(function (c) { return g.cats[c[0]].score; }))
+      .concat([Math.round((payload.timeUsed || 0) / 6) / 10, ig.level, ig.flags.join('; '), explainText_(payload.integrity), json]);
+    var sub = sheet_(SHEET_SUBMISSIONS);
+    sub.appendRow(row);
+    sub.getRange(sub.getLastRow(), COL_INTEG + 1).setBackground({ Green: '#E3F7EF', Yellow: '#FFF6D6', Red: '#FDE3E8' }[ig.level]);
+    return { ok: true, result: summary_(g), release: s.RELEASE_ANSWERS };
+  } finally { lock.releaseLock(); }
+}
+
+function apiResult(matric, name) {
+  init_();
+  var hit = findRow_(normMatric_(matric));
+  if (!hit) return { ok: false, msg: 'No submission found for this matric number.' };
+  var data = JSON.parse(hit.row[HEADERS.length - 1]);
+  if (normName_(data.student.name) !== normName_(name)) return { ok: false, msg: 'The name does not match this matric number.' };
+  var g = gradeAnswer_(data, ANSWER_KEY);
+  var out = { ok: true, student: data.student, result: summary_(g), release: settings_().RELEASE_ANSWERS };
+  if (out.release) out.review = { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) };
+  return out;
+}
+
+function apiLeaderboard() {
+  init_();
+  var s = settings_();
+  if (!s.SHOW_LEADERBOARD) return { ok: false };
+  var rows = allRows_().map(function (r) { return { name: r[1], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]) }; });
+  rows.sort(function (a, b) { return b.total - a.total || a.time - b.time; });
+  return { ok: true, rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
+}
+
+function apiDashboard(pin) {
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  return { ok: true, data: dashboardData_(allRows_()), settings: settings_() };
+}
+
+function apiSetSetting(pin, name, value) {
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  if (['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].indexOf(name) < 0) return { ok: false };
+  setSetting_(name, !!value);
+  return { ok: true, settings: settings_() };
+}
+
+/* =============================================================
+ *  SHEET HELPERS
+ * ============================================================= */
+function setup_() {
+  init_();
+  var ss = SpreadsheetApp.getActive();
+  var sub = ss.getSheetByName(SHEET_SUBMISSIONS) || ss.insertSheet(SHEET_SUBMISSIONS);
+  if (sub.getLastRow() > 0 && sub.getRange(1, 1, 1, sub.getLastColumn()).getValues()[0].join('|') !== HEADERS.join('|')) {
+    if (sub.getLastRow() === 1) sub.clear();
+    else { sub.setName(SHEET_SUBMISSIONS + ' (old ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm') + ')'); sub = ss.insertSheet(SHEET_SUBMISSIONS); }
+  }
+  if (sub.getLastRow() === 0) {
+    sub.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold').setBackground('#FCE4EC');
+    sub.setFrozenRows(1);
+  }
+  var set = ss.getSheetByName(SHEET_SETTINGS) || ss.insertSheet(SHEET_SETTINGS);
+  if (set.getLastRow() === 0) {
+    set.getRange(1, 1, 1, 3).setValues([['Setting', 'Value', 'What it does']]).setFontWeight('bold').setBackground('#E0F2F1');
+    set.setColumnWidth(1, 170); set.setColumnWidth(3, 460);
+  }
+  var have = set.getRange(1, 1, Math.max(1, set.getLastRow()), 1).getValues().map(function (r) { return r[0]; });
+  DEFAULT_SETTINGS.forEach(function (d) {
+    if (have.indexOf(d[0]) >= 0) return;
+    set.appendRow(d);
+    if (typeof d[1] === 'boolean') set.getRange(set.getLastRow(), 2).insertCheckboxes().setValue(d[1]);
+  });
+}
+
+function sheet_(name) { setup_(); return SpreadsheetApp.getActive().getSheetByName(name); }
+
+function settings_() {
+  var vals = sheet_(SHEET_SETTINGS).getDataRange().getValues(), s = {};
+  DEFAULT_SETTINGS.forEach(function (d) { s[d[0]] = d[1]; });
+  vals.slice(1).forEach(function (r) { if (r[0]) s[r[0]] = r[1]; });
+  ['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].forEach(function (k) { s[k] = s[k] === true || String(s[k]).toUpperCase() === 'TRUE'; });
+  return s;
+}
+
+function setSetting_(name, value) {
+  var sh = sheet_(SHEET_SETTINGS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] === name) { sh.getRange(i + 1, 2).setValue(value); return; }
+}
+
+function allRows_() {
+  init_();
+  var sh = sheet_(SHEET_SUBMISSIONS);
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues().filter(function (r) { return r[2]; });
+}
+
+function findRow_(matric) {
+  if (!matric) return null;
+  var rows = allRows_();
+  for (var i = 0; i < rows.length; i++) if (normMatric_(rows[i][2]) === matric) return { index: i + 2, row: rows[i] };
+  return null;
+}
+
+function normMatric_(m) { return String(m || '').replace(/\s+/g, '').toUpperCase(); }
+function normName_(n) { return String(n || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+
+function dashboardData_(rows) {
+  init_();
+  var d = { max: MAXES.total, integrity: { Green: 0, Yellow: 0, Red: 0 }, count: rows.length, avg: 0, high: 0, low: 0, bins: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], cats: [], classes: [], mistakes: [], students: [] };
+  if (!rows.length) return d;
+  var totals = rows.map(function (r) { return Number(r[6]) || 0; });
+  d.avg = round1_(totals.reduce(function (a, b) { return a + b; }, 0) / rows.length);
+  d.high = Math.max.apply(null, totals); d.low = Math.min.apply(null, totals);
+  totals.forEach(function (t) { d.bins[Math.min(9, Math.floor(t / MAXES.total * 10))]++; });
+  d.cats = CATS.map(function (c, i) {
+    var w = MAXES.cats[c[0]], sum = 0;
+    rows.forEach(function (r) { sum += Number(r[7 + i]) || 0; });
+    return { id: c[0], label: c[1], pct: w ? Math.round(sum / rows.length / w * 100) : 0 };
+  });
+  var cls = {};
+  rows.forEach(function (r) { var k = r[3] || '(no section)'; cls[k] = cls[k] || { n: 0, sum: 0 }; cls[k].n++; cls[k].sum += Number(r[6]) || 0; });
+  d.classes = Object.keys(cls).sort().map(function (k) { return { cls: k, n: cls[k].n, avg: round1_(cls[k].sum / cls[k].n) }; });
+  var count = {};
+  rows.forEach(function (r) {
+    try { gradeAnswer_(JSON.parse(r[HEADERS.length - 1]), ANSWER_KEY).mistakes.forEach(function (m) { count[m] = (count[m] || 0) + 1; }); } catch (e) { }
+  });
+  d.mistakes = Object.keys(count).map(function (k) { return { text: k, n: count[k], pct: Math.round(count[k] / rows.length * 100) }; })
+    .sort(function (a, b) { return b.n - a.n; }).slice(0, 12);
+  d.students = rows.map(function (r) { return { name: r[1], matric: r[2], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') }; });
+  d.integrity = { Green: 0, Yellow: 0, Red: 0 };
+  d.students.forEach(function (x) { if (d.integrity[x.integ] != null) d.integrity[x.integ]++; });
+  return d;
+}
+
+function buildDashboardTab_() {
+  init_();
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(SHEET_DASHBOARD) || ss.insertSheet(SHEET_DASHBOARD);
+  sh.clear(); sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+  var d = dashboardData_(allRows_());
+  sh.getRange(1, 1, 4, 2).setValues([['Submissions', d.count], ['Average (/' + MAXES.total + ')', d.avg], ['Highest', d.high], ['Lowest', d.low]]);
+  sh.getRange(6, 1, 1, 2).setValues([['Topic', 'Class average %']]).setFontWeight('bold');
+  var cats = d.cats.slice().sort(function (a, b) { return a.pct - b.pct; });
+  if (cats.length) sh.getRange(7, 1, cats.length, 2).setValues(cats.map(function (c) { return [c.label, c.pct]; }));
+  var r0 = 9 + Math.max(cats.length, 1);
+  sh.getRange(r0, 1, 1, 3).setValues([['Most common mistakes', 'Students', '% of class']]).setFontWeight('bold');
+  if (d.mistakes.length) sh.getRange(r0 + 1, 1, d.mistakes.length, 3).setValues(d.mistakes.map(function (m) { return [m.text, m.n, m.pct]; }));
+  sh.setColumnWidth(1, 360);
+  if (cats.length) {
+    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.BAR).addRange(sh.getRange(6, 1, cats.length + 1, 2))
+      .setPosition(1, 5, 0, 0).setOption('title', 'Weakest topics (class average %)').setOption('legend', { position: 'none' })
+      .setOption('colors', ['#F48FB1']).setOption('hAxis', { minValue: 0, maxValue: 100 }).setOption('width', 640).setOption('height', 380).build());
+  }
+}
+
+/* =============================================================
+ *  INTEGRITY CHECK (flags for the lecturer to review, NOT proof)
+ * ============================================================= */
+function computeIntegrity_(ig, pct, timeUsed) {
+  var pts = 0, flags = [];
+  function add(p, msg) { pts += p; flags.push(msg); }
+  ig = ig || {};
+  if (ig.webdriver) add(5, 'Browser reports it is controlled by automation software');
+  if ((ig.untrusted || 0) > 3) add(4, (ig.untrusted) + ' clicks/keys were generated by a script, not a real person');
+  if ((ig.blur || 0) > 8) add(2, 'Left the lab page ' + ig.blur + ' times'); else if ((ig.blur || 0) > 3) add(1, 'Left the lab page ' + ig.blur + ' times');
+  if ((ig.hiddenSec || 0) > 300) add(1, 'Away from the lab page for ' + Math.round(ig.hiddenSec / 60) + ' min in total');
+  if ((ig.fsExit || 0) > 5) add(2, 'Exited fullscreen ' + ig.fsExit + ' times'); else if ((ig.fsExit || 0) > 2) add(1, 'Exited fullscreen ' + ig.fsExit + ' times');
+  var cp = (ig.paste || 0) + (ig.copy || 0);
+  if (cp >= 4) add(2, 'Tried to copy or paste ' + cp + ' times'); else if (cp >= 1) add(1, 'Tried to copy or paste ' + cp + ' times');
+  if ((ig.ctx || 0) >= 3) add(1, 'Right-clicked ' + ig.ctx + ' times');
+  if ((ig.drags || 0) >= 5 && (ig.teleDrags || 0) / ig.drags > 0.5) add(2, ig.teleDrags + ' of ' + ig.drags + ' drags jumped straight to place (no hand movement)');
+  if ((ig.mouseActions || 0) >= 10 && (ig.noMoveActions || 0) / ig.mouseActions > 0.6) add(2, 'Most clicks happened without any mouse movement before them');
+  if ((ig.actions || 0) > 30 && (ig.moves || 0) < 50) add(2, 'Very little mouse movement for ' + ig.actions + ' actions');
+  if ((ig.clickN || 0) >= 20 && ig.clickCV != null && ig.clickCV < 0.2) add(2, 'Clicks were evenly timed like a machine (variation ' + Math.round(ig.clickCV * 100) + '%)');
+  if (pct >= 70 && timeUsed > 0 && timeUsed < 300) add(4, 'Scored ' + pct + '% in under 5 minutes');
+  else if (pct >= 70 && timeUsed > 0 && timeUsed < 900) add(3, 'Scored ' + pct + '% in under 15 minutes');
+  (ig.explain || []).forEach(function (e, i) {
+    if (e.pasted) add(2, 'Explanation ' + (i + 1) + ' was pasted');
+    else if (e.cps > 12) add(2, 'Explanation ' + (i + 1) + ' was typed faster than a person can type (' + e.cps + ' chars/sec)');
+    if (!e.timeout && String(e.a || '').trim().length < 15) add(1, 'Explanation ' + (i + 1) + ' is very short');
+  });
+  if ((ig.reloads || 0) > 3) add(1, 'Reloaded the page ' + ig.reloads + ' times');
+  return { score: pts, level: pts >= 5 ? 'Red' : pts >= 2 ? 'Yellow' : 'Green', flags: flags };
+}
+function explainText_(ig) {
+  return ((ig && ig.explain) || []).map(function (e, i) { return 'Q' + (i + 1) + ': ' + e.q + '\nA: ' + (e.a || '') ; }).join('\n\n');
+}
+
+/* =============================================================
+ *  MARKING ENGINE (pure JavaScript, no Google services)
+ * ============================================================= */
+function round1_(x) { return Math.round(x * 10) / 10; }
+function round2_(x) { return Math.round(x * 100) / 100; }
+function up_(s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, '_'); }
+function lc_(s) { return String(s || '').trim().toLowerCase(); }
+function many_(c) { c = String(c || '').toUpperCase(); return c === 'N' ? 'M' : c; }
+function sameSet_(a, b) {
+  var A = a.map(lc_).sort().join('|'), B = b.map(lc_).sort().join('|');
+  return A === B;
+}
+function inList_(name, list) { return (list || []).map(lc_).indexOf(lc_(name)) >= 0; }
+function uniq_(list) { var seen = {}; return list.filter(function (x) { var k = lc_(x); if (seen[k]) return false; seen[k] = 1; return true; }); }
+function relLabel_(k) { return k.a === k.b ? k.a + ' ' + k.name + ' ' + k.b + ' (recursive)' : k.a + ' ' + k.name + ' ' + k.b; }
+
+function gradeAnswer_(ans, KEY) {
+  init_();
+  var strict = KEY.strictAttributes !== false, pen = KEY.penaliseExtras !== false;
+  var erd = ans.erd || { entities: [], rels: [] }, sch = ans.schema || { tables: [] };
+  var ents = erd.entities || [], rels = erd.rels || [];
+  var mistakes = [], detail = { entities: {}, missingEntities: [], attrs: {}, rels: {}, missingRels: [], special: [], tables: {}, missingTables: [] };
+  var raw = {};
+
+  /* ---- Entities ---- */
+  var byName = {}, keyNames = Object.keys(KEY.entities), good = 0, bad = 0;
+  ents.forEach(function (e) {
+    var n = up_(e.name);
+    if (KEY.entities[n] && !byName[n]) { byName[n] = e; good++; detail.entities[e.id] = { ok: true }; }
+    else {
+      bad++;
+      detail.entities[e.id] = { ok: false, hint: (KEY.wrongEntityHints || {})[n] || (byName[n] ? 'This entity is drawn twice.' : 'This is not an entity in the scenario.') };
+      mistakes.push('Wrong entity drawn: ' + n);
+    }
+  });
+  keyNames.forEach(function (n) { if (!byName[n]) { detail.missingEntities.push(n); mistakes.push('Missing entity: ' + n); } });
+  raw.entities = pen ? Math.max(0, good - bad) : good;
+
+  /* ---- Attributes (entity attributes + relationship attributes) ---- */
+  var attrGood = 0, attrBad = 0, multiOk = true, skillMulti = false;
+  ents.forEach(function (e) {
+    var k = detail.entities[e.id].ok ? KEY.entities[up_(e.name)] : null;
+    var list = [], seen = {};
+    (e.attrs || []).forEach(function (a) {
+      var belongs = !!(k && inList_(a.name, k.attrs.concat(k.optional || [])));
+      var keyOk = !k || (!!a.key === inList_(a.name, k.key));
+      var mOk = !k || (!!a.multi === inList_(a.name, k.multi));
+      if (a.multi && !(k && inList_(a.name, k.multi))) multiOk = false;
+      if (k && inList_(a.name, k.multi) && a.multi) skillMulti = true;
+      var dup = seen[lc_(a.name)]; seen[lc_(a.name)] = 1;
+      var marked = !!(k && !dup && inList_(a.name, k.attrs) && (!strict || (keyOk && mOk)));
+      if (marked) attrGood++;
+      if (k && !belongs && !dup) attrBad++;
+      list.push({ name: a.name, ok: belongs, keyOk: keyOk, multiOk: mOk, marked: marked });
+    });
+    detail.attrs[e.id] = { list: list, missing: [] };
+  });
+  keyNames.forEach(function (n) {
+    var k = KEY.entities[n], e = byName[n];
+    if (!e) return;
+    var names = (e.attrs || []).map(function (a) { return a.name; });
+    k.attrs.forEach(function (x) { if (!inList_(x, names)) { detail.attrs[e.id].missing.push(x); mistakes.push('Missing attribute: ' + n + '.' + x); } });
+    detail.attrs[e.id].list.forEach(function (x) {
+      if (!x.ok) mistakes.push('Wrong attribute on ' + n + ': ' + x.name);
+      else if (!x.keyOk) mistakes.push('Key not underlined correctly: ' + n + '.' + x.name);
+      else if (!x.multiOk) mistakes.push('Multivalued (double oval) wrong: ' + n + '.' + x.name);
+    });
+  });
+
+  /* ---- Relationships, cardinality, optional circles ---- */
+  var entById = {}; ents.forEach(function (e) { entById[e.id] = e; });
+  var used = {}, relGood = 0, relBad = 0, circGood = 0, circBad = 0, recursiveFound = false, unitPriceOk = false;
+  rels.forEach(function (r) {
+    var A = entById[r.a] ? up_(entById[r.a].name) : '?', B = entById[r.b] ? up_(entById[r.b].name) : '?';
+    var idx = -1;
+    KEY.relationships.forEach(function (k, i) {
+      if (idx < 0 && !used[i] && ((k.a === A && k.b === B) || (k.a === B && k.b === A))) idx = i;
+    });
+    var rattrs = (r.attrs || []).map(function (a) { return typeof a === 'string' ? a : a.name; });
+    if (idx < 0) {
+      relBad++;
+      attrBad += rattrs.length;
+      detail.rels[r.id] = { ok: false, hint: A === B ? 'There is no such recursive relationship.' : 'There is no relationship between ' + A + ' and ' + B + ' in the model answer.' };
+      mistakes.push('Wrong relationship: ' + A + ' - ' + B);
+      return;
+    }
+    used[idx] = true;
+    var k = KEY.relationships[idx];
+    var sides = (k.a === k.b) ? [[r.cardA, r.cardB, r.partA, r.partB], [r.cardB, r.cardA, r.partB, r.partA]]
+      : (k.a === A) ? [[r.cardA, r.cardB, r.partA, r.partB]] : [[r.cardB, r.cardA, r.partB, r.partA]];
+    var best = null;
+    sides.forEach(function (s, si) {
+      k.card.forEach(function (opt) {
+        var cA = many_(s[0]) === opt[0], cB = many_(s[1]) === opt[1];
+        var pA = inList_(s[2] || 'T', k.partA), pB = inList_(s[3] || 'T', k.partB);
+        var sc = (cA ? 2 : 0) + (cB ? 2 : 0) + (pA ? 1 : 0) + (pB ? 1 : 0);
+        if (!best || sc > best.sc) best = { sc: sc, cA: cA, cB: cB, pA: pA, pB: pB, s: s, flip: si === 1 || k.a !== A };
+      });
+    });
+    if (best.cA && best.cB) relGood++; else mistakes.push('Wrong cardinality: ' + relLabel_(k));
+    // optional circles: a side the student made optional ('P')
+    [[best.s[2], k.partA], [best.s[3], k.partB]].forEach(function (x) {
+      if ((x[0] || 'T') !== 'P') { if (x[1][0] === 'P') mistakes.push('Missing optional circle: ' + relLabel_(k)); return; }
+      if (x[1][0] === 'P') circGood++; else if (!inList_('P', x[1])) { circBad++; mistakes.push('Optional circle not needed: ' + relLabel_(k)); }
+    });
+    var sA = best.flip ? { c: best.cB, p: best.pB } : { c: best.cA, p: best.pA };
+    var sB = best.flip ? { c: best.cA, p: best.pA } : { c: best.cB, p: best.pB };
+    var attrOk = sameSet_(uniq_(rattrs), k.attrs || []);
+    uniq_(rattrs).forEach(function (a) { if (inList_(a, k.attrs)) attrGood++; else attrBad++; });
+    if (k.a === k.b) recursiveFound = true;
+    if ((k.attrs || []).length && attrOk) unitPriceOk = true;
+    if (!attrOk) mistakes.push('Relationship attribute wrong on: ' + relLabel_(k));
+    detail.rels[r.id] = { ok: true, cardA: sA.c, cardB: sB.c, partA: sA.p, partB: sB.p, attrOk: attrOk, expected: modelRelText_(k) };
+  });
+  KEY.relationships.forEach(function (k, i) { if (!used[i]) { detail.missingRels.push(modelRelText_(k)); mistakes.push('Missing relationship: ' + relLabel_(k)); } });
+  raw.attributes = pen ? Math.max(0, attrGood - attrBad) : attrGood;
+  raw.relationships = pen ? Math.max(0, relGood - relBad) : relGood;
+  raw.optional = pen ? Math.max(0, circGood - circBad) : circGood;
+
+  /* ---- Special elements (feedback only) ---- */
+  var multiRel = KEY.relationships.filter(function (k) { return (k.attrs || []).length; })[0];
+  detail.special = [
+    { label: 'skill drawn as a multivalued attribute (double oval) of WORKER', ok: skillMulti && multiOk },
+    { label: 'supervises drawn as a recursive (unary) relationship on WORKER', ok: recursiveFound },
+    { label: multiRel ? multiRel.attrs.join(', ') + ' drawn on the ' + multiRel.name + ' relationship' : 'Relationship attribute', ok: unitPriceOk }
+  ];
+  detail.special.forEach(function (x) { if (!x.ok) mistakes.push('Not done: ' + x.label); });
+
+  /* ---- Relational schema: best N correct tables ---- */
+  var variants = [KEY.schema].concat((KEY.schemaVariants || []).map(function (v) {
+    return KEY.schema.filter(function (t) { return (v.remove || []).indexOf(t.name) < 0; }).map(function (t) {
+      var c = (v.change || {})[t.name]; if (!c) return t;
+      return { name: t.name, cols: c.cols || t.cols, optional: c.optional || t.optional, pk: c.pk || t.pk, fk: c.fk || t.fk };
+    });
+  }));
+  var bestS = null;
+  var sm = KEY.marking.schema || {}, bestOf = sm.bestOf || KEY.schema.length, minFK = Math.min(bestOf, sm.minWithFK || 0);
+  variants.forEach(function (tables) {
+    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK);
+    // tables without any FK can fill at most (bestOf - minWithFK) of the counted places
+    s.correct = Math.min(bestOf, s.correctFK + Math.min(s.correctPlain, bestOf - minFK));
+    if (!bestS || s.correct > bestS.correct) bestS = s;
+  });
+  raw.schema = bestS.correct;
+  detail.tables = bestS.detail; detail.missingTables = bestS.missing; detail.modelSchema = bestS.model;
+  mistakes = mistakes.concat(bestS.mistakes);
+
+  /* ---- Scores ---- */
+  var cats = {}, erdT = 0, schT = 0;
+  CATS.forEach(function (c) {
+    var id = c[0], m = KEY.marking[id], qty = MAXES.qty[id] || 0;
+    var score = round2_(Math.min(qty, Math.max(0, raw[id] || 0)) * m.perItem);
+    cats[id] = { score: score, max: MAXES.cats[id], label: c[1], group: c[2] };
+    if (c[2] === 'schema') schT += score; else erdT += score;
+  });
+  return { cats: cats, erd: round2_(erdT), schema: round2_(schT), total: round2_(erdT + schT), max: MAXES.total, detail: detail, mistakes: uniq_(mistakes) };
+}
+
+function gradeSchema_(studentTables, keyTables, requireFK) {
+  var st = studentTables.map(function (t) {
+    var cols = [], seen = {};
+    (t.cols || []).forEach(function (c) { var k = lc_(c.name); if (!seen[k]) { seen[k] = 1; cols.push(c); } });
+    return { id: t.id, name: t.name, cols: cols };
+  });
+  var pairs = [];
+  keyTables.forEach(function (k, ki) {
+    st.forEach(function (t, ti) {
+      var S = t.cols.map(function (c) { return c.name; }).filter(function (n) { return !inList_(n, k.optional); });
+      var inter = S.filter(function (n) { return inList_(n, k.cols); }).length;
+      var jac = inter / (S.length + k.cols.length - inter || 1);
+      if (jac >= 0.34) pairs.push({ ki: ki, ti: ti, jac: jac + (up_(t.name) === k.name ? 0.001 : 0) });
+    });
+  });
+  pairs.sort(function (a, b) { return b.jac - a.jac; });
+  var kUsed = {}, tUsed = {}, res = { correct: 0, correctFK: 0, correctPlain: 0, tables: 0, pk: 0, fk: 0, max: keyTables.length, detail: {}, missing: [], mistakes: [] };
+  pairs.forEach(function (p) {
+    if (kUsed[p.ki] || tUsed[p.ti]) return;
+    kUsed[p.ki] = tUsed[p.ti] = true;
+    var k = keyTables[p.ki], t = st[p.ti];
+    var names = t.cols.map(function (c) { return c.name; });
+    var hits = names.filter(function (n) { return inList_(n, k.cols); }).length;
+    var extras = names.filter(function (n) { return !inList_(n, k.cols.concat(k.optional || [])); });
+    var missingCols = k.cols.filter(function (n) { return !inList_(n, names); });
+    var colScore = Math.max(0, (hits - extras.length) / k.cols.length);
+    var pkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.pk; }).map(function (c) { return c.name; }), k.pk);
+    var fkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.fk; }).map(function (c) { return c.name; }), k.fk);
+    res.tables += colScore; if (pkOk) res.pk++; if (fkOk) res.fk++;
+    var counted = colScore >= 1 && pkOk && (!requireFK || fkOk); if (counted) { if (k.fk.length) res.correctFK++; else res.correctPlain++; }
+    if (colScore < 1) res.mistakes.push('Wrong columns in table: ' + k.name);
+    if (!pkOk) res.mistakes.push('Wrong primary key in table: ' + k.name);
+    if (!fkOk && requireFK) res.mistakes.push('Wrong foreign key in table: ' + k.name);
+    res.detail[t.id] = {
+      ok: true, counted: counted, matched: k.name, extraCols: extras, missingCols: missingCols, pkOk: pkOk, fkOk: fkOk,
+      cols: t.cols.map(function (c) { return { name: c.name, ok: inList_(c.name, k.cols.concat(k.optional || [])), pkOk: !!c.pk === inList_(c.name, k.pk), fkOk: !!c.fk === inList_(c.name, k.fk) }; }),
+      expected: schemaText_(k)
+    };
+  });
+  st.forEach(function (t, ti) {
+    if (tUsed[ti]) return;
+    res.tables -= 0.5;
+    res.detail[t.id] = { ok: false, hint: 'This table does not match any table in the model answer.' };
+
+  });
+  keyTables.forEach(function (k, ki) { if (!kUsed[ki]) res.missing.push(schemaText_(k)); });
+  res.tables = Math.max(0, res.tables);
+  res.model = keyTables.map(schemaText_);
+  return res;
+}
+
+function schemaText_(k) {
+  return k.name + '(' + k.cols.concat(k.optional || []).map(function (c) {
+    var s = c; if (inList_(c, k.pk)) s = '_' + s + '_'; if (inList_(c, k.fk)) s += '*'; if (inList_(c, k.optional)) s = '[' + s + ']'; return s;
+  }).join(', ') + ')';
+}
+
+function modelRelText_(k) {
+  var c = k.card[0], rec = k.a === k.b;
+  var t = k.a + ' ' + c[0] + ' : ' + (c[0] === 'M' && c[1] === 'M' ? 'N' : c[1]) + ' ' + k.b + ' (' + k.name + (rec ? ', recursive' : '') + ')';
+  var circ = [];
+  if (k.partA[0] === 'P') circ.push(rec ? 'on the ' + c[1] + ' side' : 'next to ' + k.b);
+  if (k.partB[0] === 'P') circ.push(rec ? 'on the ' + c[0] + ' side' : 'next to ' + k.a);
+  return t + (circ.length ? ', optional circle ' + circ.join(' and ') : ', no optional circle') + ((k.attrs || []).length ? ', attribute ' + k.attrs.join(', ') + ' on the diamond' : '');
+}
+
+function modelAnswer_(KEY) {
+  var L = KEY.modelLayout || { entities: {}, relationships: {} }, i = 0;
+  var entities = Object.keys(KEY.entities).map(function (n) {
+    var k = KEY.entities[n], p = L.entities[n] || [200 + (i % 4) * 400, 200 + Math.floor(i / 4) * 400]; i++;
+    return { id: 'm_' + n, name: n, x: p[0], y: p[1], attrs: k.attrs.concat(k.optional || []).map(function (a) { return { name: a, key: inList_(a, k.key), multi: inList_(a, k.multi), optional: inList_(a, k.optional) }; }) };
+  });
+  var rels = KEY.relationships.map(function (k, j) {
+    var p = L.relationships[k.a + '|' + k.b];
+    return { id: 'mr' + j, name: k.name, a: 'm_' + k.a, b: 'm_' + k.b, cardA: k.card[0][0], cardB: k.card[0][1] === 'M' && k.card[0][0] === 'M' ? 'N' : k.card[0][1],
+      partA: k.partA[0], partB: k.partB[0], attrs: (k.attrs || []).map(function (a) { return { name: a }; }), x: p ? p[0] : null, y: p ? p[1] : null, pinned: !!p };
+  });
+  return { entities: entities, rels: rels };
+}
+
+function summary_(g) {
+  init_();
+  return { total: g.total, max: MAXES.total, erdMax: MAXES.erd, schemaMax: MAXES.schema, erd: g.erd, schema: g.schema, cats: CATS.map(function (c) { return { id: c[0], label: c[1], group: c[2], score: g.cats[c[0]].score, max: g.cats[c[0]].max }; }) };
+}
+
+if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_, modelAnswer_: modelAnswer_, summary_: summary_, dashboardData_: dashboardData_, computeIntegrity_: computeIntegrity_, maxMarks_: maxMarks_, init_: init_ };
+
+/* ===== DEMO ONLY: pretend Google Sheet stored in this browser ===== */
+(function(){
+  init_();
+  var KEYLS='tutorialDemoSheet1';
+  function db(){ try{ return JSON.parse(localStorage.getItem(KEYLS)) || null; }catch(e){ return null; } }
+  function put(d){ try{ localStorage.setItem(KEYLS, JSON.stringify(d)); }catch(e){} MEM=d; }
+  var MEM=null;
+  function get(){ var d=MEM||db(); if(!d){ d={settings:{LAB_OPEN:true,RELEASE_ANSWERS:false,SHOW_LEADERBOARD:true,LEADERBOARD_SIZE:10,ERD_MINUTES:45,SCHEMA_MINUTES:30,LECTURER_PIN:'1234'},rows:seed()}; put(d);} MEM=d; return d; }
+  function perfect(){
+    var m=modelAnswer_(ANSWER_KEY);
+    var tables=ANSWER_KEY.schema.map(function(t,i){return {id:'t'+i,name:t.name,cols:t.cols.map(function(c){return {name:c,pk:t.pk.indexOf(c)>=0,fk:t.fk.indexOf(c)>=0};})};});
+    m.rels.forEach(function(r){r.pinned=true;});
+    return {erd:m,schema:{tables:tables}};
+  }
+  function seed(){
+    var names=['Sample student A','Sample student B','Sample student C','Sample student D','Sample student E','Sample student F','Sample student G','Sample student H'];
+    var seedR=7; function rnd(){ seedR=(seedR*9301+49297)%233280; return seedR/233280; }
+    return names.map(function(n,i){
+      var a=perfect(), drop=.05+i*.06;
+      a.erd.entities=a.erd.entities.filter(function(){return rnd()>drop/2;});
+      a.erd.entities.forEach(function(e){ e.attrs=e.attrs.filter(function(){return rnd()>drop;}); e.attrs.forEach(function(x){ if(x.multi && rnd()<.6) x.multi=false; }); });
+      a.erd.rels=a.erd.rels.filter(function(){return rnd()>drop/2;});
+      a.erd.rels.forEach(function(r){ if(rnd()<drop*2) r.partA=r.partA==='T'?'P':'T'; if(rnd()<drop) r.cardA=r.cardA==='1'?'M':'1'; if(r.attrs.length && rnd()<.5) r.attrs=[]; });
+      a.schema.tables=a.schema.tables.filter(function(){return rnd()>drop;});
+      a.schema.tables.forEach(function(t){ t.cols.forEach(function(c){ if(c.fk && rnd()<drop*2) c.fk=false; }); });
+      var st={name:n,matric:'DEMO'+(100+i),cls:'Sec '+(i%3+1)};
+      var g=gradeAnswer_({erd:a.erd,schema:a.schema},ANSWER_KEY);
+      var time=i===0?240:3000+i*300;
+      return row(st,g,{student:st,erd:a.erd,schema:a.schema,timeUsed:time,integrity:sampleIG(i)},time);
+    });
+  }
+  function row(st,g,data,time){ var ig=computeIntegrity_(data.integrity||{},Math.round(g.total/g.max*100),time); return [0,st.name,st.matric,st.cls,g.erd,g.schema,g.total].concat(CATS.map(function(c){return g.cats[c[0]].score;})).concat([Math.round(time/6)/10,ig.level,ig.flags.join('; '),explainText_(data.integrity),JSON.stringify(data)]); }
+  var SAMPLE_EX=[{q:'Pick one relationship in your ERD. Explain in your own words why you chose its cardinality.',a:'Customer place order is 1 to M because one customer can make many orders but each order is from one customer only.',cps:3.1},{q:'Explain how you turned one M:N relationship from your ERD into tables.',a:'For branch and product I made a new table BRANCH_PRODUCT with both keys as the primary key, and both also refer to their own tables.',cps:3.4}];
+  function sampleIG(i){
+    var base={webdriver:false,untrusted:0,blur:1,hiddenSec:10,fsExit:0,paste:0,copy:0,ctx:0,moves:2400,actions:180,mouseActions:180,noMoveActions:6,drags:60,teleDrags:2,clickN:170,clickCV:0.9,reloads:0,explain:SAMPLE_EX};
+    if(i===3){ base.blur=6; base.paste=2; base.fsExit=3; }
+    if(i===0){ base.webdriver=true; base.untrusted=40; base.moves=12; base.noMoveActions=170; base.teleDrags=58; base.clickCV=0.08; base.explain=[{q:SAMPLE_EX[0].q,a:SAMPLE_EX[0].a,cps:45,pasted:true},SAMPLE_EX[1]]; }
+    return base;
+  }
+  function find(m){ m=normMatric_(m); var r=get().rows; for(var i=0;i<r.length;i++) if(normMatric_(r[i][2])===m) return {row:r[i]}; return null; }
+  window.MOCK_API={
+    apiConfig:function(){ var s=get().settings; return {labOpen:s.LAB_OPEN,release:s.RELEASE_ANSWERS,leaderboard:s.SHOW_LEADERBOARD,erdMinutes:s.ERD_MINUTES,schemaMinutes:s.SCHEMA_MINUTES,max:MAXES,cats:CATS}; },
+    apiCheckMatric:function(m){ m=normMatric_(m); if(!get().settings.LAB_OPEN) return {ok:false,msg:'The lab is closed right now.'}; if(find(m)) return {ok:false,already:true,msg:'This matric number has already submitted. Use "Check my result" instead.'}; return {ok:true}; },
+    apiSubmit:function(p){ var d=get(); if(find(p.student.matric)) return {ok:false,already:true,msg:'This matric number has already submitted.'}; var g=gradeAnswer_(p,ANSWER_KEY); p.student.matric=normMatric_(p.student.matric); d.rows.push(row(p.student,g,{student:p.student,erd:p.erd,schema:p.schema,timeUsed:p.timeUsed,integrity:p.integrity||{}},p.timeUsed||0)); put(d); return {ok:true,result:summary_(g),release:d.settings.RELEASE_ANSWERS}; },
+    apiResult:function(m,n){ var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); if(normName_(data.student.name)!==normName_(n)) return {ok:false,msg:'The name does not match this matric number.'}; var g=gradeAnswer_(data,ANSWER_KEY), rel=get().settings.RELEASE_ANSWERS; var o={ok:true,student:data.student,result:summary_(g),release:rel}; if(rel) o.review={detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}; return o; },
+    apiLeaderboard:function(){ var d=get(); if(!d.settings.SHOW_LEADERBOARD) return {ok:false}; var rows=d.rows.map(function(r){return {name:r[1],cls:r[3],total:r[6],time:r[7+CATS.length]};}); rows.sort(function(a,b){return b.total-a.total||a.time-b.time;}); return {ok:true,rows:rows.slice(0,10)}; },
+    apiDashboard:function(pin){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; return {ok:true,data:dashboardData_(d.rows),settings:d.settings}; },
+    apiSetSetting:function(pin,k,v){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; d.settings[k]=!!v; put(d); return {ok:true,settings:d.settings}; },
+    _perfect:perfect, _reset:function(){ try{localStorage.removeItem(KEYLS);}catch(e){} MEM=null; }
+  };
+})();
+
+document.addEventListener('DOMContentLoaded',function(){
+  var b=document.createElement('div');
+  b.style.cssText='position:fixed;left:12px;bottom:12px;z-index:45;background:#fff;border-radius:16px;box-shadow:0 10px 30px -12px rgba(150,90,130,.5);padding:10px 14px;font:600 13px Nunito,sans-serif;max-width:330px;color:#4A3550';
+  b.innerHTML='<b style="font-family:Fredoka">Demo preview</b> · data stays in this browser. Lecturer PIN: <b>1234</b>. Sample students are made up.<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button id="dm-fill" class="btn small mint">Fill a sample answer</button><button id="dm-reset" class="btn small ghost">Reset demo</button><button id="dm-hide" class="btn small ghost">Hide</button></div>';
+  document.body.appendChild(b);
+  b.querySelector('#dm-hide').onclick=function(){b.remove();};
+  b.querySelector('#dm-reset').onclick=function(){ MOCK_API._reset(); try{Object.keys(localStorage).forEach(function(k){if(k.indexOf('tutorialLab:')===0)localStorage.removeItem(k);});}catch(e){} location.reload(); };
+  b.querySelector('#dm-fill').onclick=function(){
+    var L=window.__lab; if(!L||!L.S.student||(L.S.phase!=='m1'&&L.S.phase!=='m2')){ alertBox(); return; }
+    var p=MOCK_API._perfect();
+    // add a few typical mistakes so the review has something to show
+    var w=p.erd.entities.find(function(e){return e.name==='WORKER';}); w.attrs.forEach(function(a){a.multi=false;});
+    p.erd.entities.push({id:'mx1',name:'SKILL',x:1850,y:1180,attrs:[]});
+    var c=p.erd.rels.find(function(r){return r.name==='place';}); c.partA='T'; c.partB='P';
+    p.schema.tables=p.schema.tables.filter(function(t){return t.name!=='WORKER_SKILL';});
+    var wt=p.schema.tables.find(function(t){return t.name==='WORKER';}); wt.cols.push({name:'skill',pk:false,fk:false});
+    if(L.S.phase==='m1'){ L.S.erd=p.erd; L.renderAll(); } else { L.S.schema=p.schema; L.renderSchema(); }
+    if(L.S.phase==='m1') L.S.schema=p.schema;
+    try{localStorage.setItem('tutorialLab:'+L.S.student.matric,JSON.stringify(L.S));}catch(e){}
+  };
+  function alertBox(){ var t=document.getElementById('toast'); t.textContent='Sign in and start Mission 1 first.'; t.classList.add('on'); setTimeout(function(){t.classList.remove('on');},2500); }
+});
+
+</script>
+<script>
+{
+/* ================================================================
+   CONNECTION TO GOOGLE APPS SCRIPT
+   ================================================================ */
+const api = (fn, ...args) => new Promise((res, rej) => {
+  if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args);
+  else if (window.MOCK_API) setTimeout(() => { try { res(window.MOCK_API[fn](...args)); } catch (e) { rej(e); } }, 350);
+  else rej(new Error('This page must be opened from the Google Apps Script web app link.'));
+});
+
+/* ================================================================
+   CONTENT
+   ================================================================ */
+const ENTITY_BANK = ['CLASSROOM','COURSE','DEPARTMENT','ENROLMENT','LECTURER','MARK','PHONE','SEMESTER','STUDENT'];
+const ATTR_BANK = ['address','age','course_code','course_name','credit_hour','dept_code','dept_name','email','grade','lecturer_id','mark','matric_no','name','phone','programme','room_no','salary','semester','venue'];
+const COL_BANK = ATTR_BANK.concat(['advisor_id','enrol_date','total_mark']).sort((a,b)=>a.localeCompare(b));
+const SHEET_HTML = `<h3>PRACTICE question (tutorial only)</h3>
+<p>Sunny College has several departments. Each department has a department code and a department name. Each department employs one or many lecturers, and each lecturer works in exactly one department. A lecturer has a lecturer ID, name and email.</p>
+<p>Each course has a course code, course name and credit hours. Each course is taught by exactly one lecturer. A lecturer may teach one or many courses, or none at all.</p>
+<p>Each student has a matric number, name, programme and phone number. A student may have more than one phone number. Each student enrols in one or many courses, and each course may have many students or none. For every course a student enrols in, the student's mark and grade for that course are recorded.</p>
+<p>Each student has exactly one lecturer as an academic advisor, and a lecturer may advise one or many students, or none. In the STUDENT table, name the advisor's foreign key advisor_id.</p>
+<h3>Your tasks</h3><p>1. Construct an ERD (Chen notation). 2. Produce the relational schemas.</p>`;
+
+/* ---------- Story scenes (animated SVG) ---------- */
+const PERSON = (x, y, c, cls = '', d = 0) => `<g class="${cls}" style="animation-delay:${d}s"><g transform="translate(${x} ${y})"><circle cy="-34" r="13" fill="#FFE0C8"/><path d="M-18 8c0-20 8-28 18-28s18 8 18 28z" fill="${c}"/><circle cx="-4" cy="-35" r="1.8" fill="#4A3550"/><circle cx="4" cy="-35" r="1.8" fill="#4A3550"/><path d="M-4 -29q4 3 8 0" stroke="#4A3550" stroke-width="1.6" fill="none"/></g></g>`;
+const SKY = `<rect width="600" height="380" fill="none"/><ellipse cx="300" cy="360" rx="290" ry="26" fill="#F7E6EF"/>`;
+const SCENES = [
+  { t: 'Welcome to Sunny College', svg: () => `${SKY}
+    <g class="pop"><rect x="150" y="90" width="300" height="210" rx="14" fill="#fff" stroke="#EBDDE6" stroke-width="4"/><path d="M130 100l170-60 170 60z" fill="#C9B6F2"/><text x="300" y="130" text-anchor="middle" font-family="Fredoka" font-size="20" fill="#2e1f55">Sunny College</text>
+    ${[0,1,2,3].map(i=>`<rect x="${180+i*62}" y="150" width="44" height="60" rx="6" fill="#EEE7FD"/>`).join('')}<rect x="270" y="230" width="60" height="70" rx="8" fill="#FDE1EB"/></g>
+    <g class="slideR" style="animation-delay:.8s" font-family="Fredoka" font-size="14"><rect x="20" y="40" width="150" height="40" rx="14" fill="#E3F7EF"/><text x="95" y="65" text-anchor="middle">Dept. of Computing</text>
+    <rect x="430" y="40" width="150" height="40" rx="14" fill="#FFF6D6"/><text x="505" y="65" text-anchor="middle">Dept. of Business</text></g>
+    <g class="pop" style="animation-delay:1.4s"><text x="300" y="335" text-anchor="middle" font-family="Nunito" font-size="15" fill="#7D6886">each department: code · name</text></g>`,
+    html: `<p><b>PRACTICE QUESTION</b> (not your lab answer). Sunny College has several <b>departments</b>. Each department has a code and a name.</p>` },
+  { t: 'Lecturers join a department', svg: () => `${SKY}
+    ${PERSON(140, 280, '#C9B6F2', 'slideL')}${PERSON(220, 290, '#A8E3CF', 'slideL', .3)}${PERSON(300, 280, '#FFC7A8', 'slideL', .6)}
+    <g class="pop" style="animation-delay:1s"><rect x="380" y="150" width="190" height="150" rx="16" fill="#fff" stroke="#EBDDE6" stroke-width="3"/><text x="475" y="180" text-anchor="middle" font-family="Fredoka" font-size="16" fill="#D6668E">Lecturer card</text>
+    <g font-family="Nunito" font-size="13" fill="#7D6886"><text x="398" y="210">lecturer ID</text><text x="398" y="232">name</text><text x="398" y="254">email</text></g><text x="475" y="285" text-anchor="middle" font-family="Fredoka" font-size="12" fill="#2F9C77">works in exactly one dept.</text></g>`,
+    html: `<p>Each <b>lecturer</b> has a lecturer ID, name and email. Each department employs one or many lecturers, and each lecturer works in exactly one department.</p>` },
+  { t: 'Lecturers teach courses', svg: () => `${SKY}
+    ${PERSON(120, 300, '#C9B6F2', 'pop')}
+    <g class="fly" style="animation-delay:.6s"><rect x="220" y="140" width="130" height="60" rx="12" fill="#FFF6D6" stroke="#FFE59E" stroke-width="3"/><text x="285" y="176" text-anchor="middle" font-family="Fredoka" font-size="15">DAT20103</text></g>
+    <g class="fly" style="animation-delay:1.2s"><rect x="240" y="220" width="130" height="60" rx="12" fill="#E3F7EF" stroke="#A8E3CF" stroke-width="3"/><text x="305" y="256" text-anchor="middle" font-family="Fredoka" font-size="15">CSC10203</text></g>
+    <g class="pop" style="animation-delay:1.8s"><rect x="400" y="140" width="180" height="120" rx="16" fill="#fff" stroke="#EBDDE6" stroke-width="3"/><g font-family="Nunito" font-size="13" fill="#7D6886"><text x="415" y="170">course code · name</text><text x="415" y="194">credit hours</text><text x="415" y="224">one lecturer per course</text><text x="415" y="246">a lecturer: none or many</text></g></g>`,
+    html: `<p>Each <b>course</b> has a course code, course name and credit hours. Each course is taught by exactly one lecturer. A lecturer may teach one or many courses, or none at all.</p>` },
+  { t: 'Students enrol and get marks', svg: () => `${SKY}
+    ${PERSON(90, 300, '#FFC7A8', 'slideL')}${PERSON(150, 320, '#A8E3CF', 'slideL', .2)}${PERSON(210, 300, '#FFE59E', 'slideL', .4)}
+    <path class="dash" d="M230 260Q320 200 400 190" stroke="#D6668E" stroke-width="3" fill="none"/>
+    <g class="pop" style="animation-delay:1s"><rect x="390" y="120" width="190" height="200" rx="16" fill="#fff" stroke="#EBDDE6" stroke-width="3"/><text x="485" y="150" text-anchor="middle" font-family="Fredoka" font-size="16" fill="#D6668E">Result slip</text>
+    <g font-family="Nunito" font-size="13" fill="#7D6886"><text x="405" y="182">DAT20103  mark 78  A-</text><text x="405" y="206">CSC10203  mark 65  B</text><text x="405" y="230">MAT10103  mark 82  A</text></g><text x="485" y="290" text-anchor="middle" font-family="Fredoka" font-size="12" fill="#2F9C77">one mark + grade per course</text></g>`,
+    html: `<p>Each <b>student</b> has a matric number, name and programme. Each student enrols in one or many courses, and each course may have many students or none.</p><p>For every course a student enrols in, the college records the student's <b>mark</b> and <b>grade</b> for that course.</p>` },
+  { t: 'Advisors and phone numbers', svg: () => `${SKY}
+    ${PERSON(160, 280, '#C9B6F2', 'pop')}<path class="pulse" d="M160 205l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z" fill="#FFD24D"/>
+    ${PERSON(300, 310, '#FFC7A8', 'pop', .5)}${PERSON(370, 310, '#A8E3CF', 'pop', .7)}
+    <g stroke="#D6668E" stroke-width="2.5" fill="none"><path class="dash" d="M180 260L290 280"/><path class="dash" d="M185 255L360 280"/></g>
+    <g class="pop" style="animation-delay:1.4s" font-family="Fredoka" font-size="12"><rect x="400" y="140" width="120" height="26" rx="13" fill="#EEE7FD"/><text x="460" y="158" text-anchor="middle">012-3456789</text><rect x="400" y="174" width="120" height="26" rx="13" fill="#E3F7EF"/><text x="460" y="192" text-anchor="middle">019-8765432</text><text x="400" y="225" font-family="Nunito" font-size="13" fill="#7D6886">a student can have many phones</text></g>`,
+    html: `<p>Each student has exactly one lecturer as their <b>academic advisor</b>. A lecturer may advise one or many students, or none.</p><p>A student may have <b>more than one phone number</b>.</p>` }
+];
+
+/* ================================================================
+   STATE
+   ================================================================ */
+const S = { cfg: null, student: null, phase: 'none', erd: { entities: [], rels: [] }, schema: { tables: [] }, t1Start: 0, t1End: 0, t2Start: 0, seq: 1, last: null };
+const U = { tool: 'move', sel: null, pendingA: null, zoom: .75, fresh: new Set(), undo: [], redo: [], activeTable: null, scene: 0, storyMode: 'lab', rvTab: 'mine', dashPin: '' };
+const W = 2000, H = 1400;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nid = p => p + (S.seq++);
+const lsKey = () => 'tutorialLab:' + (S.student ? S.student.matric : '');
+function save() { try { localStorage.setItem(lsKey(), JSON.stringify(S)); } catch (e) {} }
+function load(matric) { try { return JSON.parse(localStorage.getItem('tutorialLab:' + matric) || 'null'); } catch (e) { return null; } }
+
+function show(id) {
+  $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
+  $('#mbar').style.display = (id === 'm1' || id === 'm2') ? 'flex' : 'none';
+  window.scrollTo(0, 0);
+}
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
+function modal(html, onReady) { $('#modal-card').innerHTML = html; $('#modal').classList.add('on'); onReady && onReady($('#modal-card')); }
+function closeModal() { $('#modal').classList.remove('on'); }
+function confirmBox(title, text, yes, fn) {
+  modal(`<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="cb-yes">${esc(yes)}</button><button class="btn ghost" id="cb-no">Not yet</button></div>`,
+    c => { c.querySelector('#cb-yes').onclick = () => { closeModal(); fn(); }; c.querySelector('#cb-no').onclick = closeModal; });
+}
+function oven(text) {
+  modal(`<div style="text-align:center"><svg width="180" height="150" viewBox="0 0 180 150"><rect x="20" y="20" width="140" height="120" rx="16" fill="#C9B6F2"/><rect x="36" y="52" width="108" height="72" rx="10" class="oven-glow"/><g class="rise"><path d="M72 108l5 14h26l5-14z" fill="#F6A6C1"/><path d="M68 108c-2-14 10-20 22-20s24 6 22 20z" fill="#fff"/><circle cx="90" cy="86" r="4" fill="#E5536F"/></g><circle cx="45" cy="36" r="5" fill="#FFE59E"/><circle cx="62" cy="36" r="5" fill="#A8E3CF"/><rect x="100" y="32" width="44" height="8" rx="4" fill="#EEE7FD"/></svg><h2>${esc(text)}</h2><p class="muted">Please don't close this page.</p></div>`);
+}
+
+/* ================================================================
+   HOME, LOGIN, STORY
+   ================================================================ */
+$('#sheet1').innerHTML = SHEET_HTML; $('#sheet2').innerHTML = SHEET_HTML;
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (!g) return;
+  const to = g.dataset.go;
+  if (to === 'story-free') { U.storyMode = 'free'; openStory(); return; }
+  if (to === 'dash') { show('dash'); return; }
+  if (to === 'home') { refreshHome(); }
+  show(to);
+});
+
+async function init() {
+  try { S.cfg = await api('apiConfig'); } catch (e) { $('#home-msg').textContent = e.message || String(e); return; }
+  if (!S.cfg.labOpen) $('#home-msg').textContent = 'The lab is closed right now. You can still check your result.';
+  refreshHome();
+}
+async function refreshHome() {
+  if (!S.cfg || !S.cfg.leaderboard) { $('#home-lb').innerHTML = ''; return; }
+  try { const lb = await api('apiLeaderboard'); $('#home-lb').innerHTML = lb.ok && lb.rows.length ? `<div class="card lb">${leaderHTML(lb.rows.slice(0, 5), 'Top bakers so far')}</div>` : ''; } catch (e) {}
+}
+
+$('#f-login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const st = { name: $('#in-name').value.trim(), matric: $('#in-matric').value.replace(/\s+/g, '').toUpperCase(), cls: $('#in-cls').value.trim() };
+  if (!st.name || !st.matric) return;
+  $('#login-err').textContent = 'Checking...';
+  try {
+    const r = await api('apiCheckMatric', st.matric);
+    if (!r.ok) { $('#login-err').textContent = r.msg; return; }
+  } catch (err) { $('#login-err').textContent = err.message || String(err); return; }
+  $('#login-err').textContent = '';
+  const saved = load(st.matric);
+  if (saved && saved.phase !== 'done' && saved.phase !== 'none') {
+    Object.assign(S, saved, { cfg: S.cfg, student: st });
+    S.ig = Object.assign(newIG(), S.ig || {}); S.ig.reloads++;
+    toast('Welcome back! Your saved work is restored.');
+    enterPhase();
+  } else {
+    // fresh start: never carry over the previous student's work on a shared lab PC
+    Object.assign(S, { erd: { entities: [], rels: [] }, schema: { tables: [] }, t1Start: 0, t1End: 0, t2Start: 0, last: null });
+    U.undo = []; U.redo = []; U.sel = null; U.activeTable = null;
+    S.student = st; S.phase = 'story'; S.ig = newIG(); save();
+    U.storyMode = 'lab'; openStory();
+  }
+});
+
+function openStory() {
+  U.scene = 0; show('story');
+  $('#story-kicker').textContent = U.storyMode === 'lab' ? `Hi ${S.student.name.split(' ')[0]}! Here is the story of Sunny College` : 'The story of Sunny College';
+  renderScene();
+}
+function renderScene() {
+  const sc = SCENES[U.scene];
+  $('#stage').innerHTML = `<svg viewBox="0 0 600 380" role="img" aria-label="${esc(sc.t)}">${sc.svg()}</svg>`;
+  $('#scene-title').textContent = `Scene ${U.scene + 1} · ${sc.t}`;
+  $('#scene-text').innerHTML = sc.html;
+  $('#dots').innerHTML = SCENES.map((_, i) => `<i class="${i === U.scene ? 'on' : ''}" data-sc="${i}" title="Scene ${i + 1}"></i>`).join('');
+  $('#sc-prev').disabled = U.scene === 0;
+  const last = U.scene === SCENES.length - 1;
+  $('#sc-next').textContent = last ? (U.storyMode === 'lab' ? 'Start Mission 1' : 'Back to home') : 'Next scene';
+}
+$('#dots').addEventListener('click', e => { const d = e.target.closest('[data-sc]'); if (d) { U.scene = +d.dataset.sc; renderScene(); } });
+$('#sc-prev').onclick = () => { if (U.scene > 0) { U.scene--; renderScene(); } };
+$('#sc-play').onclick = renderScene;
+$('#sc-next').onclick = () => {
+  if (U.scene < SCENES.length - 1) { U.scene++; renderScene(); return; }
+  if (U.storyMode !== 'lab') { show('home'); return; }
+  S.phase = 'm1'; S.t1Start = Date.now(); save(); goFullscreen(); enterPhase();
+};
+$('#open-drawer').onclick = () => $('#drawer').classList.add('on');
+$('#close-drawer').onclick = () => $('#drawer').classList.remove('on');
+
+function enterPhase() {
+  $('#who').innerHTML = `<b>${esc(S.student.name)}</b><br><span class="muted">${esc(S.student.matric)} ${S.student.cls ? '· ' + esc(S.student.cls) : ''}</span>`;
+  if (S.phase === 'story') { U.storyMode = 'lab'; openStory(); return; }
+  if (S.phase === 'm1') { show('m1'); renderAll(); }
+  if (S.phase === 'm2') { show('m2'); renderSchema(); }
+  $('#st1').className = S.phase === 'm1' ? 'on' : 'done';
+  $('#st2').className = S.phase === 'm2' ? 'on' : '';
+  $('#st3').className = '';
+  $('#to-m2').style.display = S.phase === 'm1' ? 'inline-flex' : 'none';
+  $('#bar-submit').style.display = S.phase === 'm2' ? 'inline-flex' : 'none';
+  checkFs();
+  startTimer();
+}
+
+/* ================================================================
+   INTEGRITY SIGNALS (shown to the lecturer as flags, never as proof)
+   ================================================================ */
+function newIG() { return { webdriver: !!navigator.webdriver, untrusted: 0, blur: 0, hiddenSec: 0, fsExit: 0, fsUnavailable: false, paste: 0, copy: 0, ctx: 0, moves: 0, actions: 0, mouseActions: 0, noMoveActions: 0, drags: 0, teleDrags: 0, clicks: [], reloads: 0, explain: [], log: [] }; }
+const inMission = () => S.phase === 'm1' || S.phase === 'm2';
+const igOn = () => S.ig && (inMission() || $('#modal').classList.contains('on') && S.phase !== 'done' && S.phase !== 'none');
+function igLog(type) { if (!S.ig) return; S.ig.log.push([Math.round((Date.now() - (S.t1Start || Date.now())) / 1000), type]); if (S.ig.log.length > 150) S.ig.log.shift(); save(); }
+let movesSince = 0, hiddenAt = 0;
+document.addEventListener('pointermove', e => { if (!igOn()) return; if (e.isTrusted && e.pointerType === 'mouse') { S.ig.moves++; movesSince++; } }, true);
+['pointerdown', 'click', 'keydown'].forEach(t => document.addEventListener(t, e => {
+  if (!igOn()) return;
+  if (!e.isTrusted) { S.ig.untrusted++; igLog('script-' + t); return; }
+  if (t !== 'pointerdown') return;
+  S.ig.actions++;
+  if (e.pointerType === 'mouse') { S.ig.mouseActions++; if (movesSince < 1) S.ig.noMoveActions++; }
+  movesSince = 0;
+  S.ig.clicks.push(Date.now()); if (S.ig.clicks.length > 300) S.ig.clicks.shift();
+}, true));
+['copy', 'cut', 'paste'].forEach(t => document.addEventListener(t, e => {
+  if (!igOn()) return;
+  e.preventDefault(); S.ig[t === 'paste' ? 'paste' : 'copy']++; igLog(t); toast('Copy and paste are turned off during the lab.');
+}, true));
+document.addEventListener('contextmenu', e => { if (!igOn()) return; e.preventDefault(); S.ig.ctx++; igLog('right-click'); }, true);
+document.addEventListener('visibilitychange', () => {
+  if (!igOn()) return;
+  if (document.hidden) { hiddenAt = Date.now(); S.ig.blur++; igLog('left-page'); }
+  else if (hiddenAt) { S.ig.hiddenSec += Math.round((Date.now() - hiddenAt) / 1000); hiddenAt = 0; save(); toast('Leaving the lab page is recorded.'); }
+});
+window.addEventListener('blur', () => { if (igOn() && !document.hidden) { S.ig.blur++; igLog('window-blur'); } });
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function goFullscreen() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenEnabled === false) { if (S.ig) S.ig.fsUnavailable = true; return; }
+  try { const p = req.call(el); if (p && p.catch) p.catch(() => { if (S.ig) { S.ig.fsUnavailable = true; save(); } $('#fsgate').classList.remove('on'); }); } catch (e) { if (S.ig) S.ig.fsUnavailable = true; }
+}
+function checkFs() { $('#fsgate').classList.toggle('on', !!(S.ig && inMission() && !S.ig.fsUnavailable && !fsOn())); }
+['fullscreenchange', 'webkitfullscreenchange'].forEach(t => document.addEventListener(t, () => {
+  if (S.ig && inMission() && !fsOn()) { S.ig.fsExit++; igLog('exit-fullscreen'); }
+  checkFs();
+}));
+$('#fs-back').onclick = () => { goFullscreen(); setTimeout(checkFs, 400); };
+function igReport() {
+  const ig = JSON.parse(JSON.stringify(S.ig || newIG()));
+  const iv = []; for (let i = 1; i < ig.clicks.length; i++) { const d = ig.clicks[i] - ig.clicks[i - 1]; if (d < 20000) iv.push(d); }
+  if (iv.length >= 20) { const m = iv.reduce((a, b) => a + b, 0) / iv.length, sd = Math.sqrt(iv.reduce((a, b) => a + (b - m) ** 2, 0) / iv.length); ig.clickCV = Math.round(sd / m * 100) / 100; }
+  ig.clickN = iv.length; delete ig.clicks;
+  return ig;
+}
+/* "Explain your choice" questions, in the student's own words */
+const EXPLAIN_Q = [
+  ['Pick one relationship in your ERD. Explain in your own words why you chose its cardinality.', 'Pick one relationship in your ERD. Explain why you did or did not draw an optional circle on it.', 'Which entity was the hardest to decide on? Explain your choice.', 'Explain how you chose the key attribute for one entity in your ERD.'],
+  ['Explain how you turned one M:N relationship from your ERD into tables.', 'Pick one foreign key in your schema. Explain why it is in that table.', 'Explain how you handled a multivalued attribute or a recursive relationship in your tables.', 'Pick one table with a composite primary key. Explain why it needs more than one column.']
+];
+function askExplain(stage, next, timedOut) {
+  if (!S.ig) S.ig = newIG();
+  const pool = EXPLAIN_Q[stage], q = pool[Math.floor(Math.random() * pool.length)];
+  let first = 0, last = 0, keys = 0;
+  modal(`<p class="fred" style="color:var(--pinkD);margin:0">${timedOut ? "Time's up for the ERD. One quick question first" : 'One quick question'}</p><h2 style="margin:6px 0 10px">${esc(q)}</h2>
+    <p class="muted" style="font-size:14px">Write 1 to 3 sentences in your own words. Your lecturer reads this, and it is not marked automatically. Pasting is turned off.</p>
+    <textarea id="ex-a" aria-label="Your explanation"></textarea><p class="err" id="ex-err"></p><button class="btn" id="ex-go">Continue</button>`, c => {
+    const ta = c.querySelector('#ex-a');
+    ta.addEventListener('keydown', e => { if (!e.isTrusted) return; const n = Date.now(); if (!first) first = n; last = n; keys++; });
+    ta.addEventListener('paste', e => e.preventDefault());
+    setTimeout(() => ta.focus(), 50);
+    c.querySelector('#ex-go').onclick = () => {
+      const a = ta.value.trim();
+      if (a.length < 15) { c.querySelector('#ex-err').textContent = 'Please write at least one full sentence.'; return; }
+      const secs = Math.max(1, (last - first) / 1000);
+      S.ig.explain.push({ q, a, cps: Math.round(a.length / secs * 10) / 10, keys, pasted: keys < a.length * 0.5 });
+      save(); closeModal(); next();
+    };
+  });
+}
+
+/* ================================================================
+   TIMER
+   ================================================================ */
+let timerI;
+function startTimer() {
+  clearInterval(timerI);
+  const tick = () => {
+    const mins = S.phase === 'm1' ? S.cfg.erdMinutes : S.cfg.schemaMinutes;
+    const start = S.phase === 'm1' ? S.t1Start : S.t2Start;
+    if (!mins) { $('#timer').style.display = 'none'; return; }
+    $('#timer').style.display = 'flex';
+    const total = mins * 60000, left = Math.max(0, total - (Date.now() - start));
+    const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
+    $('#tleft').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    $('#tring').style.strokeDashoffset = 106.8 * (1 - left / total);
+    $('#tring').style.stroke = left < 300000 ? '#E5536F' : left < 600000 ? '#FFB27A' : '#F6A6C1';
+    $('#timer').classList.toggle('warn', left < 300000);
+    if (left === 0) {
+      clearInterval(timerI);
+      if (S.phase === 'm1') { toast("Time's up for the ERD! Moving on to Mission 2."); closeModal(); askExplain(0, goMission2, true); }
+      else if (S.phase === 'm2') { toast("Time's up! Submitting your work now."); closeModal(); if (S.ig && S.ig.explain.length < 2) S.ig.explain.push({ q: '(time ran out before the question)', a: '', timeout: true }); doSubmit(); }
+    }
+  };
+  tick(); timerI = setInterval(tick, 1000);
+}
+
+/* ================================================================
+   ERD GEOMETRY + RENDERING (shared by editor, review and model)
+   ================================================================ */
+const entW = e => Math.max(130, e.name.length * 10.5 + 34), ENT_H = 50;
+const aRx = n => Math.max(44, n.length * 4.9 + 20), A_RY = 21;
+const dHW = r => Math.max(66, (r.name || '').length * 5.2 + 44), D_HH = 36;
+
+function relPos(r, data) {
+  if (r.pinned && r.x != null) return [r.x, r.y];
+  const A = data.entities.find(e => e.id === r.a), B = data.entities.find(e => e.id === r.b);
+  if (!A || !B) return [r.x || 0, r.y || 0];
+  if (r.x != null && r.fixed) return [r.x, r.y];
+  let p = A === B ? [A.x, A.y + 170] : [(A.x + B.x) / 2, (A.y + B.y) / 2];
+  const twins = data.rels.filter(o => o !== r && ((o.a === r.a && o.b === r.b) || (o.a === r.b && o.b === r.a)));
+  const k = data.rels.filter(o => twins.includes(o) && data.rels.indexOf(o) < data.rels.indexOf(r)).length;
+  if (k) p = [p[0] + 60 * k, p[1] + 90 * k];
+  r.x = p[0]; r.y = p[1];
+  return p;
+}
+function layoutAttrs(data) {
+  data.rels.forEach(r => relPos(r, data));
+  data.entities.forEach(e => {
+    const occ = [];
+    data.rels.forEach(r => { if (r.a === e.id || r.b === e.id) { occ.push(Math.atan2(r.y - e.y, r.x - e.x)); if (r.a === r.b) { occ.push(Math.atan2(r.y - e.y, r.x - e.x) + .5, Math.atan2(r.y - e.y, r.x - e.x) - .5); } } });
+    const free = (e.attrs || []).filter(a => !a.pinned); if (!free.length) return;
+    let start = -Math.PI / 2 - Math.PI, span = Math.PI * 2, n = free.length;
+    if (occ.length) {
+      const a = occ.map(x => (x + Math.PI * 4) % (Math.PI * 2)).sort((x, y) => x - y);
+      let best = 0, bi = 0;
+      a.forEach((x, i) => { const nx = i === a.length - 1 ? a[0] + Math.PI * 2 : a[i + 1]; if (nx - x > best) { best = nx - x; bi = i; } });
+      start = a[bi]; span = best;
+    }
+    const w = entW(e) / 2;
+    free.forEach((at, i) => {
+      const th = occ.length ? start + span * (i + 1) / (n + 1) : start + span * (i + .5) / n;
+      const far = n > 3 && i % 2 ? 52 : 0;
+      at.dx = Math.cos(th) * (w + aRx(at.name) + 18 + far * 1.2);
+      at.dy = Math.sin(th) * (ENT_H / 2 + A_RY + 46 + far);
+    });
+  });
+  data.rels.forEach(r => {
+    const free = (r.attrs || []).filter(a => !a.pinned);
+    free.forEach((a, i) => { a.dx = (i - (free.length - 1) / 2) * 120; a.dy = -78; });
+  });
+}
+function rectEdge(cx, cy, hw, hh, ux, uy) { const tx = Math.abs(ux) > 1e-6 ? hw / Math.abs(ux) : 1e9, ty = Math.abs(uy) > 1e-6 ? hh / Math.abs(uy) : 1e9; return Math.min(tx, ty); }
+function line(x1, y1, x2, y2, total, color, extra = '') {
+  if (!total) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="2.2" ${extra}/>`;
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, px = -dy / L * 3.4, py = dx / L * 3.4;
+  return `<line x1="${x1 + px}" y1="${y1 + py}" x2="${x2 + px}" y2="${y2 + py}" stroke="${color}" stroke-width="2" ${extra}/><line x1="${x1 - px}" y1="${y1 - py}" x2="${x2 - px}" y2="${y2 - py}" stroke="${color}" stroke-width="2" ${extra}/>`;
+}
+const C = { ent: '#7E63C4', entF: '#FFFFFF', attr: '#D6668E', attrF: '#FFF5F8', rel: '#2F9C77', relF: '#F0FBF6', ln: '#8F7A99', ok: '#2F9C77', bad: '#E5536F', warn: '#F08A3C', sel: '#FFB800' };
+
+function erdMarkup(data, o = {}) {
+  layoutAttrs(data);
+  const st = o.status, ent = id => data.entities.find(e => e.id === id);
+  let lines = '', shapes = '';
+  const popc = id => o.fresh && o.fresh.has(id) ? 'pop' : '';
+  /* entity → attribute lines + attribute ovals */
+  data.entities.forEach(e => {
+    const es = st && st.attrs[e.id];
+    (e.attrs || []).forEach((a, i) => {
+      const x = e.x + a.dx, y = e.y + a.dy, rx = aRx(a.name);
+      lines += `<line x1="${e.x}" y1="${e.y}" x2="${x}" y2="${y}" stroke="${C.ln}" stroke-width="1.6"/>`;
+      let stroke = C.attr, fill = C.attrF, tip = '';
+      if (es) { const d = es.list[i]; if (d) { if (!d.ok) { stroke = C.bad; fill = '#FDE3E8'; tip = 'Does not belong to this entity'; } else if (!d.keyOk || !d.multiOk) { stroke = C.warn; fill = '#FFF0E2'; tip = !d.keyOk ? (a.key ? 'Should NOT be underlined as key' : 'Should be underlined as the key') : (a.multi ? 'Should NOT be multivalued' : 'Should be multivalued (double oval)'); } else { stroke = C.ok; fill = '#E3F7EF'; } } }
+      const sel = o.sel && o.sel.type === 'attr' && o.sel.eid === e.id && o.sel.name === a.name;
+      shapes += `<g transform="translate(${x} ${y})" data-k="attr" data-eid="${e.id}" data-name="${esc(a.name)}" style="cursor:${o.edit ? 'grab' : 'default'}"><g class="${popc(e.id + ':' + a.name)}">${tip ? `<title>${esc(tip)}</title>` : ''}
+        <ellipse rx="${rx}" ry="${A_RY}" fill="${fill}" stroke="${sel ? C.sel : stroke}" stroke-width="${sel ? 3.5 : 2}" ${a.optional ? 'stroke-dasharray="5 4"' : ''}/>
+        ${a.multi ? `<ellipse rx="${rx - 5}" ry="${A_RY - 5}" fill="none" stroke="${stroke}" stroke-width="1.8"/>` : ''}
+        <text text-anchor="middle" dy="5" font-size="14" font-weight="700" fill="#4A3550" ${a.key ? 'text-decoration="underline"' : ''}>${esc(a.name)}</text></g></g>`;
+    });
+  });
+  /* relationships */
+  data.rels.forEach(r => {
+    const A = ent(r.a), B = ent(r.b); if (!A || !B) return;
+    const rs = st && st.rels[r.id], hw = dHW(r);
+    // a circle next to entity E means E is optional, i.e. the OTHER side's participation is 'P'
+    const sides = A === B ? [[A, r.cardA, r.partB, -26, 'A', 'B'], [B, r.cardB, r.partA, 26, 'B', 'A']] : [[A, r.cardA, r.partB, 0, 'A', 'B'], [B, r.cardB, r.partA, 0, 'B', 'A']];
+    sides.forEach(([E, card, otherPart, off, side, other]) => {
+      let dx = r.x - E.x, dy = r.y - E.y; const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux;
+      const sx = E.x + px * off, sy = E.y + py * off, tx = r.x + px * off * .5, ty = r.y + py * off * .5;
+      let col = C.ln, ccol = '#4A3550';
+      if (rs && rs.ok) { col = rs['part' + other] ? C.ok : C.bad; ccol = rs['card' + side] ? C.ok : C.bad; }
+      if (rs && !rs.ok) col = C.bad;
+      lines += line(sx, sy, tx, ty, false, col);
+      const edge = rectEdge(0, 0, entW(E) / 2, ENT_H / 2, ux, uy);
+      if (otherPart === 'P') lines += `<circle cx="${sx + ux * (edge + 8)}" cy="${sy + uy * (edge + 8)}" r="7.5" fill="#fff" stroke="${rs ? col : '#4A3550'}" stroke-width="2.2"/>`;
+      const t = edge + 18;
+      const lx = sx + ux * t + px * (off ? Math.sign(off) * 14 : 14), ly = sy + uy * t + py * (off ? Math.sign(off) * 14 : 14) + 5;
+      if (card) lines += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="17" font-weight="800" fill="${ccol}" stroke="#FFFDF8" stroke-width="4" paint-order="stroke" font-family="Fredoka">${esc(card)}</text>`;
+    });
+    (r.attrs || []).forEach(a => {
+      const x = r.x + a.dx, y = r.y + a.dy, rx = aRx(a.name);
+      let stroke = C.attr; if (rs && rs.ok) stroke = rs.attrOk ? C.ok : C.bad;
+      lines += `<line x1="${r.x}" y1="${r.y}" x2="${x}" y2="${y}" stroke="${C.ln}" stroke-width="1.6"/>`;
+      shapes += `<g transform="translate(${x} ${y})" data-k="rattr" data-rid="${r.id}" data-name="${esc(a.name)}" style="cursor:${o.edit ? 'grab' : 'default'}"><g class="${popc(r.id + ':' + a.name)}"><ellipse rx="${rx}" ry="${A_RY}" fill="${C.attrF}" stroke="${stroke}" stroke-width="2"/><text text-anchor="middle" dy="5" font-size="14" font-weight="700" fill="#4A3550">${esc(a.name)}</text></g></g>`;
+    });
+    const sel = o.sel && o.sel.type === 'rel' && o.sel.id === r.id;
+    let stroke = C.rel, fill = C.relF, tip = '';
+    if (rs) { stroke = rs.ok ? (rs.cardA && rs.cardB && rs.partA && rs.partB && rs.attrOk ? C.ok : C.warn) : C.bad; fill = rs.ok ? '#F0FBF6' : '#FDE3E8'; tip = rs.ok ? 'Model: ' + rs.expected : rs.hint; }
+    shapes += `<g transform="translate(${r.x} ${r.y})" data-k="rel" data-id="${r.id}" style="cursor:${o.edit ? 'grab' : 'default'}"><g class="${popc(r.id)}">${tip ? `<title>${esc(tip)}</title>` : ''}
+      <polygon points="0,${-D_HH} ${hw},0 0,${D_HH} ${-hw},0" fill="${fill}" stroke="${sel ? C.sel : stroke}" stroke-width="${sel ? 4 : 2.4}" ${sel ? 'class="glow"' : ''}/>
+      <text text-anchor="middle" dy="5" font-size="14" font-weight="800" fill="#164a39">${esc(r.name || '?')}</text></g></g>`;
+  });
+  /* entities on top */
+  data.entities.forEach(e => {
+    const w = entW(e), es = st && st.entities[e.id];
+    const sel = o.sel && (o.sel.type === 'entity' || o.sel.type === 'attr') && (o.sel.id === e.id || o.sel.eid === e.id);
+    const pend = o.pendingA === e.id;
+    let stroke = C.ent, fill = C.entF; if (es) { stroke = es.ok ? C.ok : C.bad; fill = es.ok ? '#fff' : '#FDE3E8'; }
+    shapes += `<g transform="translate(${e.x} ${e.y})" data-k="ent" data-id="${e.id}" style="cursor:${o.edit ? (U.tool === 'connect' ? 'crosshair' : 'grab') : 'default'}"><g class="${popc(e.id)}">${es && !es.ok ? `<title>${esc(es.hint)}</title>` : ''}
+      <rect x="${-w / 2}" y="${-ENT_H / 2}" width="${w}" height="${ENT_H}" rx="8" fill="${fill}" stroke="${pend ? C.sel : sel ? C.sel : stroke}" stroke-width="${sel || pend ? 4 : 2.6}" ${pend ? 'class="pulse"' : ''}/>
+      <text text-anchor="middle" dy="6" font-size="16" font-weight="800" fill="#2e1f55" font-family="Fredoka">${esc(e.name)}</text></g></g>`;
+  });
+  return `<defs><pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#EAD9E3"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#dots)" data-k="bg"/>` + `<g>${lines}</g><g font-family="Nunito">${shapes}</g>`;
+}
+function boundsOf(data) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const add = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  data.entities.forEach(e => { add(e.x - 160, e.y - 60); add(e.x + 160, e.y + 60); (e.attrs || []).forEach(a => { add(e.x + a.dx - 90, e.y + a.dy - 30); add(e.x + a.dx + 90, e.y + a.dy + 30); }); });
+  data.rels.forEach(r => { add(r.x - 90, r.y - 100); add(r.x + 90, r.y + 50); });
+  if (x0 > x1) return [0, 0, 800, 500];
+  return [x0 - 20, y0 - 20, x1 - x0 + 40, y1 - y0 + 40];
+}
+function staticSVG(data, o = {}) {
+  const d = JSON.parse(JSON.stringify(data)); layoutAttrs(d);
+  const inner = erdMarkup(d, o); const b = boundsOf(d);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.join(' ')}" style="width:100%;min-width:${Math.min(900, b[2])}px;display:block">${inner}</svg>`;
+}
+
+/* ================================================================
+   MISSION 1: ERD EDITOR
+   ================================================================ */
+const svg = $('#erd');
+function setZoom(z) { U.zoom = Math.min(1.6, Math.max(.35, z)); svg.setAttribute('width', W * U.zoom); svg.setAttribute('height', H * U.zoom); }
+svg.setAttribute('viewBox', `0 0 ${W} ${H}`); setZoom(U.zoom);
+$('#zin').onclick = () => setZoom(U.zoom + .15); $('#zout').onclick = () => setZoom(U.zoom - .15);
+
+function pushUndo() { U.undo.push(JSON.stringify({ erd: S.erd, schema: S.schema })); if (U.undo.length > 80) U.undo.shift(); U.redo = []; }
+function restore(snap) { const s = JSON.parse(snap); S.erd = s.erd; S.schema = s.schema; U.sel = null; renderAll(); save(); }
+function doUndo() { if (!U.undo.length) return; U.redo.push(JSON.stringify({ erd: S.erd, schema: S.schema })); restore(U.undo.pop()); }
+function doRedo() { if (!U.redo.length) return; U.undo.push(JSON.stringify({ erd: S.erd, schema: S.schema })); restore(U.redo.pop()); }
+$('#undo').onclick = doUndo; $('#redo').onclick = doRedo;
+$('#tidy').onclick = () => { pushUndo(); S.erd.entities.forEach(e => e.attrs.forEach(a => a.pinned = false)); S.erd.rels.forEach(r => { r.pinned = false; (r.attrs || []).forEach(a => a.pinned = false); }); renderAll(); save(); toast('Attributes tidied up'); };
+
+let raf = 0;
+function renderCanvas() {
+  svg.innerHTML = erdMarkup(S.erd, { edit: true, sel: U.sel, pendingA: U.pendingA, fresh: U.fresh });
+  U.fresh.clear();
+}
+function renderAll() { renderCanvas(); renderBank(); renderInspector(); renderCounts(); renderHint(); }
+function renderHint() {
+  const h = $('#cvhint');
+  h.textContent = U.tool === 'connect' ? (U.pendingA ? 'Now click the second entity (click the same one again for a recursive relationship)' : 'Click the first entity of the relationship') :
+    !S.erd.entities.length ? 'Pick an entity from the pantry to start' : 'Drag shapes to arrange. Click a shape to edit it.';
+  h.style.background = U.tool === 'connect' ? 'var(--mint)' : 'var(--butter)';
+}
+function renderBank() {
+  const used = new Set(S.erd.entities.map(e => e.name));
+  $('#entbank').innerHTML = ENTITY_BANK.map(n => `<button class="chip ent ${used.has(n) ? 'used' : ''}" data-ent="${n}">${used.has(n) ? '✓ ' : '+ '}${n}</button>`).join('');
+}
+function renderCounts() {
+  const na = S.erd.entities.reduce((s, e) => s + e.attrs.length, 0);
+  $('#counts').innerHTML = `<div><b>${S.erd.entities.length}</b>entities</div><div><b>${na}</b>attributes</div><div><b>${S.erd.rels.length}</b>relationships</div>`;
+}
+$('#entbank').addEventListener('click', e => {
+  const b = e.target.closest('[data-ent]'); if (!b) return;
+  const n = b.dataset.ent, ex = S.erd.entities.find(x => x.name === n);
+  if (ex) { U.sel = { type: 'entity', id: ex.id }; renderAll(); scrollToPt(ex.x, ex.y); return; }
+  pushUndo();
+  const box = $('#cvbox'); let cx = (box.scrollLeft + box.clientWidth / 2) / U.zoom, cy = (box.scrollTop + box.clientHeight / 2) / U.zoom;
+  let p = [cx, cy];
+  for (let i = 0; i < 60; i++) {
+    const a = i * 2.4, r = 40 * Math.sqrt(i); const c = [cx + Math.cos(a) * r * 2.4, cy + Math.sin(a) * r * 1.6];
+    if (S.erd.entities.every(o => Math.hypot(o.x - c[0], (o.y - c[1]) * 1.4) > 300)) { p = c; break; }
+  }
+  const ent = { id: nid('e'), name: n, x: Math.round(Math.min(W - 150, Math.max(150, p[0]))), y: Math.round(Math.min(H - 120, Math.max(120, p[1]))), attrs: [] };
+  S.erd.entities.push(ent); U.fresh.add(ent.id); U.sel = { type: 'entity', id: ent.id };
+  renderAll(); save();
+});
+function scrollToPt(x, y) { const box = $('#cvbox'); box.scrollTo({ left: x * U.zoom - box.clientWidth / 2, top: y * U.zoom - box.clientHeight / 2, behavior: 'smooth' }); }
+
+$$('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+function setTool(t) { U.tool = t; U.pendingA = null; $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); renderCanvas(); renderHint(); }
+
+/* drag & click on canvas */
+let drag = null;
+const svgPt = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left) / U.zoom, (ev.clientY - r.top) / U.zoom]; };
+svg.addEventListener('pointerdown', ev => {
+  if (S.phase !== 'm1') return;
+  const g = ev.target.closest('[data-k]'); const k = g ? g.dataset.k : 'bg';
+  const [x, y] = svgPt(ev);
+  if (U.tool === 'connect') {
+    if (k === 'ent') {
+      const id = g.dataset.id;
+      if (!U.pendingA) { U.pendingA = id; renderCanvas(); renderHint(); }
+      else { makeRel(U.pendingA, id); }
+    } else { U.pendingA = null; renderCanvas(); renderHint(); }
+    return;
+  }
+  if (k === 'bg') { U.sel = null; renderCanvas(); renderInspector(); return; }
+  drag = { mv: 0, k, g, x0: x, y0: y, moved: false, id: g.dataset.id, eid: g.dataset.eid, rid: g.dataset.rid, name: g.dataset.name };
+  try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+});
+svg.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  drag.mv++;
+  const [x, y] = svgPt(ev); const dx = x - drag.x0, dy = y - drag.y0;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+  if (!drag.moved) { drag.moved = true; pushUndo(); }
+  drag.x0 = x; drag.y0 = y;
+  const clampX = v => Math.min(W - 60, Math.max(60, v)), clampY = v => Math.min(H - 40, Math.max(40, v));
+  if (drag.k === 'ent') { const e = S.erd.entities.find(o => o.id === drag.id); e.x = clampX(e.x + dx); e.y = clampY(e.y + dy); }
+  if (drag.k === 'attr') { const e = S.erd.entities.find(o => o.id === drag.eid); const a = e.attrs.find(o => o.name === drag.name); a.dx += dx; a.dy += dy; a.pinned = true; }
+  if (drag.k === 'rel') { const r = S.erd.rels.find(o => o.id === drag.id); r.x = clampX(r.x + dx); r.y = clampY(r.y + dy); r.pinned = true; }
+  if (drag.k === 'rattr') { const r = S.erd.rels.find(o => o.id === drag.rid); const a = r.attrs.find(o => o.name === drag.name); a.dx += dx; a.dy += dy; a.pinned = true; }
+  if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderCanvas(); });
+});
+svg.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.moved) { if (S.ig) { S.ig.drags++; if (d.mv <= 3) S.ig.teleDrags++; } save(); return; }
+  if (d.k === 'ent') U.sel = { type: 'entity', id: d.id };
+  if (d.k === 'attr') U.sel = { type: 'attr', eid: d.eid, name: d.name };
+  if (d.k === 'rel') U.sel = { type: 'rel', id: d.id };
+  if (d.k === 'rattr') U.sel = { type: 'rel', id: d.rid };
+  renderCanvas(); renderInspector();
+});
+function makeRel(a, b) {
+  pushUndo();
+  const r = { id: nid('r'), name: '', a, b, cardA: '', cardB: '', partA: 'T', partB: 'T', attrs: [] };
+  S.erd.rels.push(r); U.fresh.add(r.id); U.pendingA = null; U.sel = { type: 'rel', id: r.id };
+  setTool('move'); renderAll(); save();
+  toast(a === b ? 'Recursive relationship added. Name it and set both sides.' : 'Relationship added. Name it and set both sides.');
+  setTimeout(() => { const i = $('#rel-name'); i && i.focus(); }, 50);
+}
+document.addEventListener('keydown', e => {
+  if (S.phase !== 'm1' || !$('#s-m1').classList.contains('on')) return;
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? doRedo : doUndo)(); return; }
+  if (typing) return;
+  if (e.key === 'Escape') setTool('move');
+  if (e.key.toLowerCase() === 'c') setTool('connect');
+  if (e.key.toLowerCase() === 'v') setTool('move');
+  if ((e.key === 'Delete' || e.key === 'Backspace') && U.sel) { e.preventDefault(); deleteSel(); }
+});
+function deleteSel() {
+  const s = U.sel; if (!s) return; pushUndo();
+  if (s.type === 'entity') { S.erd.entities = S.erd.entities.filter(e => e.id !== s.id); S.erd.rels = S.erd.rels.filter(r => r.a !== s.id && r.b !== s.id); }
+  if (s.type === 'rel') S.erd.rels = S.erd.rels.filter(r => r.id !== s.id);
+  if (s.type === 'attr') { const e = S.erd.entities.find(o => o.id === s.eid); e.attrs = e.attrs.filter(a => a.name !== s.name); }
+  U.sel = null; renderAll(); save();
+}
+
+/* inspector */
+const LEGEND = `<div class="legend">
+  <svg viewBox="0 0 54 30"><rect x="3" y="5" width="48" height="20" rx="4" fill="#fff" stroke="${C.ent}" stroke-width="2"/></svg><span>Entity</span>
+  <svg viewBox="0 0 54 30"><ellipse cx="27" cy="15" rx="23" ry="11" fill="${C.attrF}" stroke="${C.attr}" stroke-width="2"/></svg><span>Attribute</span>
+  <svg viewBox="0 0 54 30"><ellipse cx="27" cy="15" rx="23" ry="11" fill="${C.attrF}" stroke="${C.attr}" stroke-width="2"/><line x1="15" y1="20" x2="39" y2="20" stroke="#4A3550" stroke-width="2"/></svg><span>Key attribute (underlined)</span>
+  <svg viewBox="0 0 54 30"><ellipse cx="27" cy="15" rx="23" ry="11" fill="${C.attrF}" stroke="${C.attr}" stroke-width="2"/><ellipse cx="27" cy="15" rx="18" ry="7" fill="none" stroke="${C.attr}" stroke-width="1.6"/></svg><span>Multivalued attribute</span>
+  <svg viewBox="0 0 54 30"><polygon points="27,3 51,15 27,27 3,15" fill="${C.relF}" stroke="${C.rel}" stroke-width="2"/></svg><span>Relationship</span>
+  <svg viewBox="0 0 54 30"><rect x="0" y="6" width="14" height="18" fill="#fff" stroke="${C.ent}" stroke-width="2"/><line x1="14" y1="15" x2="54" y2="15" stroke="${C.ln}" stroke-width="2"/><circle cx="21" cy="15" r="6" fill="#fff" stroke="#4A3550" stroke-width="2"/></svg><span>Optional: circle next to the entity that may not take part</span>
+  <svg viewBox="0 0 54 30"><rect x="0" y="6" width="14" height="18" fill="#fff" stroke="${C.ent}" stroke-width="2"/><line x1="14" y1="15" x2="54" y2="15" stroke="${C.ln}" stroke-width="2"/></svg><span>Mandatory: plain line, no circle</span></div>`;
+function renderInspector() {
+  const s = U.sel, box = $('#insp');
+  if (!s) {
+    box.innerHTML = `<h3>Recipe card</h3><p class="muted" style="font-size:14px">Click any shape on the canvas to edit it here.</p>
+      <ol style="font-size:14px;padding-left:18px"><li>Add entities from the pantry.</li><li>Click an entity, then add its attributes. Mark the key and any multivalued attribute.</li><li>Choose <b>Add relationship</b>, click two entities (or one entity twice for a recursive one).</li><li>Name the relationship and choose 1:1, 1:M or M:N (for 1:M, pick the entity on the 1 side), and add a circle next to any entity that is optional.</li></ol>
+      <h3 style="margin-top:14px">Chen notation</h3>${LEGEND}
+      <p class="muted" style="font-size:13px">Cardinality is written next to each entity, for example LECTURER 1 ◇ M COURSE.</p>
+      <p class="muted" style="font-size:13px">Shortcuts: C = add relationship, V = move, Delete = remove, Ctrl+Z = undo.</p>`;
+    return;
+  }
+  if (s.type === 'entity' || s.type === 'attr') {
+    const e = S.erd.entities.find(o => o.id === (s.id || s.eid)); if (!e) { U.sel = null; return renderInspector(); }
+    const have = new Set(e.attrs.map(a => a.name));
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>${esc(e.name)}</h3><button class="btn ghost small" data-act="del">Delete</button></div>
+      <p class="muted" style="font-size:13px;margin:4px 0 10px">Click attributes to add them. Then tick <b>Key</b> for the identifier and <b>Multi</b> for a multivalued attribute.</p>
+      <div>${e.attrs.length ? e.attrs.map(a => `<div class="row" style="${s.type === 'attr' && s.name === a.name ? 'box-shadow:0 0 0 2px var(--sel,#FFB800) inset' : ''}"><span class="nm" ${a.key ? 'style="text-decoration:underline"' : ''}>${esc(a.name)}</span>
+        <button class="tg ${a.key ? 'on' : ''}" data-act="key" data-n="${esc(a.name)}" title="Key attribute">Key</button><button class="tg m ${a.multi ? 'on' : ''}" data-act="multi" data-n="${esc(a.name)}" title="Multivalued">Multi</button><button class="x" data-act="rm" data-n="${esc(a.name)}" aria-label="Remove ${esc(a.name)}">×</button></div>`).join('') : '<p class="muted" style="font-size:14px">No attributes yet.</p>'}</div>
+      <h3 style="margin-top:14px">Attribute pantry</h3><div>${ATTR_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-act="attr" data-n="${n}">${have.has(n) ? '✓ ' : ''}${n}</button>`).join('')}</div>`;
+    box.onclick = ev => {
+      const b = ev.target.closest('[data-act]'); if (!b) return;
+      const act = b.dataset.act, n = b.dataset.n;
+      if (act === 'del') { U.sel = { type: 'entity', id: e.id }; deleteSel(); return; }
+      pushUndo();
+      if (act === 'attr') { if (have.has(n)) e.attrs = e.attrs.filter(a => a.name !== n); else { e.attrs.push({ name: n, key: false, multi: false, dx: 0, dy: 0 }); U.fresh.add(e.id + ':' + n); } }
+      if (act === 'key') { const a = e.attrs.find(o => o.name === n); a.key = !a.key; }
+      if (act === 'multi') { const a = e.attrs.find(o => o.name === n); a.multi = !a.multi; }
+      if (act === 'rm') e.attrs = e.attrs.filter(a => a.name !== n);
+      renderAll(); save();
+    };
+    return;
+  }
+  if (s.type === 'rel') {
+    const r = S.erd.rels.find(o => o.id === s.id); if (!r) { U.sel = null; return renderInspector(); }
+    const A = S.erd.entities.find(o => o.id === r.a), B = S.erd.entities.find(o => o.id === r.b);
+    const have = new Set((r.attrs || []).map(a => a.name));
+    const many = c => c === 'M' || c === 'N';
+    const type = r.cardA === '1' && r.cardB === '1' ? '11' : (r.cardA === '1' && many(r.cardB)) || (r.cardB === '1' && many(r.cardA)) ? '1M' : many(r.cardA) && many(r.cardB) ? 'MN' : '';
+    const oneSide = type === '1M' ? (r.cardA === '1' ? 'A' : 'B') : '';
+    const nmA = A === B ? 'Side 1' : A.name, nmB = A === B ? 'Side 2' : B.name;
+    const cardUI = `<div class="side"><div class="t">Cardinality</div><div class="seg">${[['11', '1 : 1'], ['1M', '1 : M'], ['MN', 'M : N']].map(([v, t]) => `<button class="${type === v ? 'on' : ''}" data-act="type" data-v="${v}">${t}</button>`).join('')}</div>
+      ${type === '1M' ? `<div class="muted" style="font-size:12px;font-weight:700">Which entity is on the 1 side?</div><div class="seg">${[['A', nmA], ['B', nmB]].map(([v, t]) => `<button class="${oneSide === v ? 'on' : ''}" data-act="one" data-v="${v}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
+    const side = (lbl, ent, cKey, pKey) => `<div class="side"><div class="t">${lbl}: ${esc(ent.name)}</div>
+      <div class="muted" style="font-size:12px;font-weight:700">Is ${esc(ent.name)} optional here? (circle next to it)</div><div class="seg">${[['T', 'No, mandatory'], ['P', 'Yes, add circle']].map(([v, t]) => `<button class="${(r[pKey] || 'T') === v ? 'on' : ''}" data-act="set" data-k="${pKey}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>Relationship${A === B ? ' (recursive)' : ''}</h3><button class="btn ghost small" data-act="del">Delete</button></div>
+      <label for="rel-name">Name (a verb, e.g. place)</label><input id="rel-name" value="${esc(r.name)}" maxlength="24" placeholder="verb">
+      ${cardUI}${side(A === B ? 'Side 1' : 'Side A', A, 'cardA', 'partB')}${side(A === B ? 'Side 2' : 'Side B', B, 'cardB', 'partA')}
+      <h3 style="margin-top:10px">Attributes on this relationship</h3><p class="muted" style="font-size:13px;margin:2px 0 6px">Only if the scenario says an attribute belongs to the relationship itself.</p>
+      <div>${ATTR_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-act="rattr" data-n="${n}">${have.has(n) ? '✓ ' : ''}${n}</button>`).join('')}</div>`;
+    const inp = box.querySelector('#rel-name');
+    inp.addEventListener('focus', () => pushUndo(), { once: true });
+    inp.oninput = () => { r.name = inp.value; renderCanvas(); save(); };
+    box.onclick = ev => {
+      const b = ev.target.closest('[data-act]'); if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'del') { deleteSel(); return; }
+      pushUndo();
+      if (act === 'type') { const v = b.dataset.v; if (v === '11') { r.cardA = r.cardB = '1'; } else if (v === 'MN') { r.cardA = 'M'; r.cardB = 'N'; } else if (!(r.cardA === '1') !== !(r.cardB === '1')) { r.cardA = r.cardA === '1' ? '1' : 'M'; r.cardB = r.cardB === '1' ? '1' : 'M'; } else { r.cardA = '1'; r.cardB = 'M'; } }
+      if (act === 'one') { r.cardA = b.dataset.v === 'A' ? '1' : 'M'; r.cardB = b.dataset.v === 'B' ? '1' : 'M'; }
+      if (act === 'set') r[b.dataset.k] = b.dataset.k.startsWith('part') ? b.dataset.v : (r[b.dataset.k] === b.dataset.v ? '' : b.dataset.v);
+      if (act === 'rattr') { const n = b.dataset.n; if (have.has(n)) r.attrs = r.attrs.filter(a => a.name !== n); else { r.attrs.push({ name: n, dx: 0, dy: 0 }); U.fresh.add(r.id + ':' + n); } }
+      renderCanvas(); renderInspector(); save();
+    };
+  }
+}
+
+$('#to-m2').onclick = () => {
+  const missing = S.erd.rels.filter(r => !r.name || !r.cardA || !r.cardB).length;
+  confirmBox('Lock your ERD?', (missing ? `${missing} relationship(s) still have an empty name or cardinality. ` : '') + 'After this you cannot change the ERD. You can still peek at it while you build the schema.', 'Lock and continue', () => askExplain(0, goMission2));
+};
+function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); }
+
+/* ================================================================
+   MISSION 2: SCHEMA
+   ================================================================ */
+function notation(t) {
+  return `${esc((t.name || 'TABLE').toUpperCase())}(${t.cols.map(c => { let s = esc(c.name); if (c.pk) s = `<u>${s}</u>`; if (c.fk) s += '*'; return s; }).join(', ')})`;
+}
+function renderSchema() {
+  const T = S.schema.tables;
+  if (U.activeTable && !T.find(t => t.id === U.activeTable)) U.activeTable = null;
+  if (!U.activeTable && T.length) U.activeTable = T[T.length - 1].id;
+  $('#tables').innerHTML = T.map(t => `<div class="tcard ${t.id === U.activeTable ? 'act' : ''}" data-t="${t.id}">
+    <div style="display:flex;gap:6px;align-items:center"><input value="${esc(t.name)}" data-tn="${t.id}" placeholder="TABLE NAME" aria-label="Table name"><button class="x" data-del="${t.id}" aria-label="Delete table">×</button></div>
+    ${t.cols.length ? t.cols.map((c, i) => `<div class="row"><span class="nm">${esc(c.name)}</span><button class="tg ${c.pk ? 'on' : ''}" data-pk="${i}" title="Primary key">PK</button><button class="tg f ${c.fk ? 'on' : ''}" data-fk="${i}" title="Foreign key">FK</button><button class="x" data-rmc="${i}" aria-label="Remove column">×</button></div>`).join('') : `<p class="muted" style="font-size:14px">${t.id === U.activeTable ? 'Click columns in the pantry to add them.' : 'Click this table to add columns.'}</p>`}
+    <div class="notation">${notation(t)}</div></div>`).join('') + `<button class="newt" id="newt">+ New table</button>`;
+  const act = T.find(t => t.id === U.activeTable), have = new Set(act ? act.cols.map(c => c.name) : []);
+  $('#colbank').innerHTML = (act ? `<p class="muted" style="font-size:13px;margin:0 0 6px">Adding to <b>${esc(act.name || 'new table')}</b></p>` : '<p class="muted" style="font-size:13px">Create a table first.</p>') +
+    COL_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-col="${n}" ${act ? '' : 'disabled'}>${have.has(n) ? '✓ ' : ''}${n}</button>`).join('');
+  $('#st2').textContent = `2 · Schema (${T.length} tables)`;
+}
+$('#tables').addEventListener('click', e => {
+  const T = S.schema.tables;
+  if (e.target.closest('#newt')) { pushUndo(); const t = { id: nid('t'), name: '', cols: [] }; T.push(t); U.activeTable = t.id; renderSchema(); save(); setTimeout(() => { const i = document.querySelector(`[data-tn="${t.id}"]`); i && i.focus(); }, 30); return; }
+  const card = e.target.closest('[data-t]'); if (!card) return;
+  const t = T.find(o => o.id === card.dataset.t);
+  const b = e.target.closest('button');
+  if (b) {
+    pushUndo();
+    if (b.dataset.del) { S.schema.tables = T.filter(o => o.id !== t.id); }
+    else if (b.dataset.pk != null) t.cols[b.dataset.pk].pk = !t.cols[b.dataset.pk].pk;
+    else if (b.dataset.fk != null) t.cols[b.dataset.fk].fk = !t.cols[b.dataset.fk].fk;
+    else if (b.dataset.rmc != null) t.cols.splice(+b.dataset.rmc, 1);
+    U.activeTable = t.id; renderSchema(); save(); return;
+  }
+  if (U.activeTable !== t.id && e.target.tagName !== 'INPUT') { U.activeTable = t.id; renderSchema(); }
+  else if (U.activeTable !== t.id) { U.activeTable = t.id; $$('.tcard').forEach(c => c.classList.toggle('act', c.dataset.t === t.id)); renderColBankOnly(); }
+});
+function renderColBankOnly() { const keep = document.activeElement; renderSchema(); if (keep && keep.dataset && keep.dataset.tn) { const i = document.querySelector(`[data-tn="${keep.dataset.tn}"]`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }
+$('#tables').addEventListener('input', e => {
+  const id = e.target.dataset.tn; if (!id) return;
+  const t = S.schema.tables.find(o => o.id === id); t.name = e.target.value.toUpperCase().replace(/[^A-Z0-9_ ]/g, '').replace(/ /g, '_');
+  e.target.closest('.tcard').querySelector('.notation').innerHTML = notation(t); save();
+});
+$('#colbank').addEventListener('click', e => {
+  const b = e.target.closest('[data-col]'); if (!b) return;
+  const t = S.schema.tables.find(o => o.id === U.activeTable); if (!t) return;
+  pushUndo(); const n = b.dataset.col;
+  if (t.cols.find(c => c.name === n)) t.cols = t.cols.filter(c => c.name !== n); else t.cols.push({ name: n, pk: false, fk: false });
+  renderSchema(); save();
+});
+$('#fromerd').onclick = () => {
+  pushUndo(); let n = 0;
+  S.erd.entities.forEach(e => { if (!S.schema.tables.find(t => t.name === e.name)) { S.schema.tables.push({ id: nid('t'), name: e.name, cols: [] }); n++; } });
+  renderSchema(); save(); toast(n ? `${n} empty tables created. Now add their columns.` : 'Every entity already has a table.');
+};
+$('#peek').onclick = () => modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>My ERD</h2><button class="btn ghost small" id="pk-close">Close</button></div><div style="overflow:auto;max-height:70vh;margin-top:10px;border-radius:14px;background:#FFFDF8">${staticSVG(S.erd)}</div>`,
+  c => { c.style.maxWidth = '1100px'; c.querySelector('#pk-close').onclick = () => { c.style.maxWidth = ''; closeModal(); }; });
+function askSubmit() { confirmBox('Submit your lab?', `You have ${S.erd.entities.length} entities, ${S.erd.rels.length} relationships and ${S.schema.tables.length} tables. You can only submit once.`, 'Submit now', () => askExplain(1, doSubmit)); }
+$('#bar-submit').onclick = askSubmit; $('#submit').onclick = askSubmit;
+
+/* ================================================================
+   SUBMIT + RESULT
+   ================================================================ */
+let submitting = false;
+async function doSubmit() {
+  if (submitting) return; submitting = true; clearInterval(timerI);
+  const t1 = (S.t1End || Date.now()) - S.t1Start, t2 = S.t2Start ? Date.now() - S.t2Start : 0;
+  const clean = JSON.parse(JSON.stringify({ erd: S.erd, schema: S.schema }));
+  layoutAttrs(clean.erd);
+  const payload = { student: S.student, erd: clean.erd, schema: clean.schema, timeUsed: Math.round((t1 + t2) / 1000), integrity: igReport() };
+  oven('Baking your marks...');
+  try {
+    const r = await api('apiSubmit', payload);
+    closeModal(); submitting = false;
+    if (!r.ok) { if (r.already) { S.phase = 'done'; save(); } modal(`<h2>Not submitted</h2><p>${esc(r.msg)}</p><button class="btn" id="m-ok">OK</button>`, c => c.querySelector('#m-ok').onclick = () => { closeModal(); if (r.already) show('home'); }); return; }
+    S.phase = 'done'; S.last = { student: S.student, result: r.result, release: r.release }; save();
+    $('#fsgate').classList.remove('on'); if (fsOn() && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    $('#st3').className = 'on';
+    showResult(S.last);
+  } catch (err) {
+    closeModal(); submitting = false;
+    modal(`<h2>Connection problem</h2><p class="muted">Your work is saved on this computer. Check the internet and try again.</p><p class="err">${esc(err.message || err)}</p><button class="btn" id="m-retry">Try again</button>`, c => c.querySelector('#m-retry').onclick = () => { closeModal(); doSubmit(); });
+  }
+}
+let reviewData = null;
+function showResult(d) {
+  show('result');
+  const r = d.result;
+  $('#res-hello').textContent = `Fresh out of the oven, ${d.student.name.split(' ')[0]}!`;
+  $('#res-split').textContent = `ERD ${r.erd} / ${r.erdMax} · Schema ${r.schema} / ${r.schemaMax}`;
+  $('#res-of').textContent = `out of ${r.max}`;
+  $('#res-num').textContent = '0';
+  $('#dring').style.strokeDashoffset = 314.16;
+  setTimeout(() => { $('#dring').style.strokeDashoffset = 314.16 * (1 - r.total / r.max); }, 80);
+  const t0 = performance.now();
+  const step = now => { const p = Math.min(1, (now - t0) / 1600), v = r.total * (1 - Math.pow(1 - p, 3)); $('#res-num').textContent = (Math.round(v * 100) / 100).toString(); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+  $('#res-cats').innerHTML = r.cats.map(c => `<div class="catrow"><span>${esc(c.label)}</span><div class="track"><i data-w="${c.max ? c.score / c.max * 100 : 0}" style="background:${c.group === 'erd' ? 'var(--pink)' : 'var(--lav)'}"></i></div><span class="v">${c.score} / ${c.max}</span></div>`).join('') +
+    `<div class="key" style="margin-top:10px"><span><i style="background:var(--pink)"></i>ERD</span><span><i style="background:var(--lav)"></i>Relational schema</span></div>`;
+  setTimeout(() => $$('#res-cats .track i').forEach(i => i.style.width = i.dataset.w + '%'), 120);
+  $('#res-note').innerHTML = d.release ? `<div class="note">Your lecturer has released the answers. Open your review to see which parts were wrong.</div>`
+    : `<div class="note">The correct answers are hidden for now. When your lecturer releases them, come back and choose <b>Check my result</b> to see exactly which parts to fix.</div>`;
+  $('#res-review').style.display = d.release ? 'inline-flex' : 'none';
+  reviewData = d.review || null;
+  confetti(r.total >= 50 ? 160 : 70);
+  $('#res-lb').style.display = 'none';
+  if (S.cfg && S.cfg.leaderboard) api('apiLeaderboard').then(lb => { if (lb.ok && lb.rows.length) { $('#res-lb').style.display = 'block'; $('#res-lb').innerHTML = leaderHTML(lb.rows, 'Class leaderboard'); } }).catch(() => {});
+}
+function leaderHTML(rows, title) {
+  return `<h3>${esc(title)}</h3><ol style="margin-top:8px">${rows.map((r, i) => `<li><span class="rk ${['g', 's', 'b'][i] || ''}">${i + 1}</span><span>${esc(r.name)}<br><span class="muted" style="font-size:13px">${esc(r.cls || '')}</span></span><span class="sc">${esc(r.total)}</span></li>`).join('')}</ol>`;
+}
+$('#res-review').onclick = async () => {
+  if (!reviewData) {
+    oven('Fetching your review...');
+    try { const r = await api('apiResult', S.last.student.matric, S.last.student.name); closeModal(); if (!r.ok || !r.review) { toast(r.msg || 'Answers are not released yet.'); return; } reviewData = r.review; }
+    catch (e) { closeModal(); toast('Could not load the review.'); return; }
+  }
+  openReview();
+};
+$('#f-lookup').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#lk-err').textContent = 'Looking for your tray...';
+  try {
+    const r = await api('apiResult', $('#lk-matric').value, $('#lk-name').value);
+    if (!r.ok) { $('#lk-err').textContent = r.msg; return; }
+    $('#lk-err').textContent = '';
+    S.last = { student: r.student, result: r.result, release: r.release, review: r.review };
+    showResult(S.last);
+  } catch (err) { $('#lk-err').textContent = err.message || String(err); }
+});
+
+/* confetti */
+function confetti(n) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = $('#confetti'), cx = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
+  const cols = ['#F6A6C1', '#C9B6F2', '#A8E3CF', '#FFE59E', '#FFC7A8'];
+  const P = Array.from({ length: n }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .35, vx: (Math.random() - .5) * 14, vy: -Math.random() * 14 - 4, r: Math.random() * 6 + 4, c: cols[Math.random() * 5 | 0], a: Math.random() * 6, s: Math.random() < .5 }));
+  let f = 0;
+  const tick = () => { cx.clearRect(0, 0, cv.width, cv.height); P.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .35; p.vx *= .99; p.a += .15; cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; if (p.s) cx.fillRect(-p.r, -p.r / 3, p.r * 2, p.r / 1.5); else { cx.beginPath(); cx.arc(0, 0, p.r / 1.4, 0, 7); cx.fill(); } cx.restore(); }); if (++f < 170) requestAnimationFrame(tick); else cx.clearRect(0, 0, cv.width, cv.height); };
+  tick();
+}
+
+/* ================================================================
+   REVIEW MODE (only when lecturer releases answers)
+   ================================================================ */
+function openReview() { U.rvTab = 'mine'; show('review'); renderReview(); }
+$('#rvtabs').addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (!b) return; U.rvTab = b.dataset.rv; renderReview(); });
+function renderReview() {
+  const R = reviewData, d = R.detail;
+  $$('#rvtabs button').forEach(b => b.classList.toggle('on', b.dataset.rv === U.rvTab));
+  const KEYS = { mine: `<span><i style="background:${C.ok}"></i>Correct</span><span><i style="background:${C.bad}"></i>Wrong</span><span><i style="background:${C.warn}"></i>Partly right (hover for details)</span>`, model: `<span><i style="background:${C.ent}"></i>Model answer from your lecturer</span><span>Dashed oval = accepted but optional</span>`, schema: `<span><i style="background:var(--mint)"></i>Correct column</span><span><i style="background:var(--red2)"></i>Wrong column</span><span><u>Underlined</u> = PK · * = FK</span>` };
+  $('#rvkey').innerHTML = KEYS[U.rvTab];
+  if (U.rvTab === 'mine') $('#rvbox').innerHTML = R.erd.entities.length ? staticSVG(R.erd, { status: d }) : '<p style="padding:20px">You did not draw an ERD.</p>';
+  if (U.rvTab === 'model') $('#rvbox').innerHTML = staticSVG(R.model);
+  if (U.rvTab === 'schema') {
+    $('#rvbox').innerHTML = `<div style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${(R.schema.tables || []).map(t => {
+      const td = d.tables[t.id] || { ok: false, hint: 'Not marked' };
+      return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
+        <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = esc(c.name); if (c.pk) s = `<u>${s}</u>`; if (c.fk) s += '*'; return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
+        ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${td.counted ? 'ok' : 'bad'}">${td.counted ? 'Counts toward marks' : 'Not counted'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
+    }).join('')}</div><div style="padding:0 18px 18px"><h3>Model relational schema</h3><ul style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${d.modelSchema.map(s => `<li>${fmtModel(s)}</li>`).join('')}</ul><p class="muted" style="font-size:13px">Underlined = primary key, * = foreign key, [ ] = optional column.</p></div>`;
+  }
+  const r = S.last.result;
+  const wrongEnts = R.erd.entities.filter(e => d.entities[e.id] && !d.entities[e.id].ok);
+  const attrIssues = R.erd.entities.filter(e => d.entities[e.id] && d.entities[e.id].ok).map(e => {
+    const a = d.attrs[e.id]; const bad = a.list.filter(x => !x.ok).map(x => x.name), flag = a.list.filter(x => x.ok && (!x.keyOk || !x.multiOk)).map(x => x.name);
+    return (bad.length || flag.length || a.missing.length) ? `<li><b>${esc(e.name)}</b>: ${a.missing.length ? 'missing ' + esc(a.missing.join(', ')) + '. ' : ''}${bad.length ? 'should not have ' + esc(bad.join(', ')) + '. ' : ''}${flag.length ? 'check key or multivalued mark on ' + esc(flag.join(', ')) + '.' : ''}</li>` : '';
+  }).join('');
+  const relIssues = R.erd.rels.map(rl => { const x = d.rels[rl.id]; if (!x) return ''; const A = R.erd.entities.find(e => e.id === rl.a), B = R.erd.entities.find(e => e.id === rl.b);
+    if (!x.ok) return `<li class="bad">${esc(A.name)} – ${esc(B.name)}: ${esc(x.hint)}</li>`;
+    const p = []; if (!x.cardA || !x.cardB) p.push('cardinality'); if (!x.partA || !x.partB) p.push('optional circle'); if (!x.attrOk) p.push('relationship attribute');
+    return p.length ? `<li><b>${esc(rl.name || '?')}</b> (${esc(A.name)} – ${esc(B.name)}): wrong ${p.join(', ')}.<br><span class="muted">Model: ${esc(x.expected)}</span></li>` : ''; }).join('');
+  $('#rvfb').innerHTML = `<h3>Score ${r.total} / ${r.max}</h3>${r.cats.map(c => `<div class="catrow" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 58px"><span style="font-size:13px">${esc(c.label)}</span><div class="track"><i style="width:${c.max ? c.score / c.max * 100 : 0}%;background:${c.group === 'erd' ? 'var(--pink)' : 'var(--lav)'}"></i></div><span class="v">${c.score}/${c.max}</span></div>`).join('')}
+    <h3 style="margin-top:16px">What to fix</h3>
+    ${d.missingEntities.length ? `<p><b>Missing entities:</b> ${esc(d.missingEntities.join(', '))}</p>` : ''}
+    ${wrongEnts.length ? `<p><b>Entities that should not be there:</b></p><ul>${wrongEnts.map(e => `<li><b>${esc(e.name)}</b>: ${esc(d.entities[e.id].hint)}</li>`).join('')}</ul>` : ''}
+    ${attrIssues ? `<p><b>Attributes</b></p><ul>${attrIssues}</ul>` : ''}
+    ${relIssues ? `<p><b>Relationships</b></p><ul>${relIssues}</ul>` : ''}
+    ${d.missingRels.length ? `<p><b>Missing relationships</b></p><ul>${d.missingRels.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <p><b>Special elements</b></p><ul>${d.special.map(s => `<li class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '✓' : '✗'} ${esc(s.label)}</li>`).join('')}</ul>
+    ${d.missingTables.length ? `<p><b>Missing tables</b></p><ul style="font-family:ui-monospace,Menlo,monospace;font-size:13px">${d.missingTables.map(x => `<li>${fmtModel(x)}</li>`).join('')}</ul>` : ''}`;
+}
+function fmtModel(s) { return esc(s).replace(/_([A-Za-z]+)_/g, '<u>$1</u>'); }
+
+/* ================================================================
+   LECTURER DASHBOARD
+   ================================================================ */
+$('#f-pin').addEventListener('submit', async e => { e.preventDefault(); U.dashPin = $('#pin').value; loadDash(); });
+async function loadDash() {
+  $('#pin-err').textContent = 'Opening...';
+  try {
+    const r = await api('apiDashboard', U.dashPin);
+    if (!r.ok) { $('#pin-err').textContent = r.msg; return; }
+    $('#pin-err').textContent = ''; $('#dash-login').style.display = 'none'; $('#dash-body').style.display = 'block';
+    renderDash(r.data, r.settings);
+  } catch (err) { $('#pin-err').textContent = err.message || String(err); }
+}
+function renderDash(d, s) {
+  const weak = d.cats.slice().sort((a, b) => a.pct - b.pct);
+  const maxBin = Math.max(1, ...d.bins);
+  $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `Class average ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px"><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
+    <div class="stats" style="margin-top:16px"><div class="stat"><span class="muted">Submissions</span><b>${d.count}</b></div><div class="stat"><span class="muted">Average</span><b>${d.avg}</b></div><div class="stat"><span class="muted">Highest</span><b>${d.high}</b></div><div class="stat"><span class="muted">Lowest</span><b>${d.low}</b></div></div>
+    <div class="dgrid">
+      <div class="card"><h3>Weakest topics first</h3><p class="muted" style="font-size:13px;margin:4px 0 8px">Class average mark for each topic, as % of its marks. Use the top rows in your discussion session.</p>
+        ${weak.map(c => `<div class="catrow" title="${esc(c.label)}: ${c.pct}%"><span>${esc(c.label)}</span><div class="track"><i style="width:${c.pct}%;background:${c.pct < 50 ? '#E5536F' : 'var(--lav)'}"></i></div><span class="v">${c.pct}%</span></div>`).join('')}
+        <div class="key"><span><i style="background:#E5536F"></i>Below 50%</span><span><i style="background:var(--lav)"></i>50% or more</span></div></div>
+      <div class="card"><h3>Lab controls</h3><p class="muted" style="font-size:13px;margin:4px 0 0">These change the Settings tab of your sheet straight away.</p>
+        ${[['LAB_OPEN', 'Lab open for students'], ['RELEASE_ANSWERS', 'Release answers and reviews'], ['SHOW_LEADERBOARD', 'Show leaderboard to students']].map(([k, t]) => `<div class="sw"><span>${t}</span><button class="switch ${s[k] ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}"></button></div>`).join('')}
+        <h3 style="margin-top:18px">Score distribution (% of full marks)</h3>
+        <div class="hist">${d.bins.map((n, i) => `<div title="${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${n} students"><span>${n || ''}</span><i style="height:${n / maxBin * 140}px"></i><span>${i * 10}</span></div>`).join('')}</div></div>
+      <div class="card" style="grid-column:1/-1"><h3>Integrity check</h3><p class="muted" style="font-size:13px;margin:4px 0 10px">These are signs to look into, not proof that a student used AI or cheated. Click a student below to see why they were flagged and read their own-words explanations. A short chat with the student during discussion is the best check.</p>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;font-weight:800">${['Green', 'Yellow', 'Red'].map(k => `<span><span class="idot ${k}"></span>${k}: ${d.integrity[k]}</span>`).join('')}</div>
+        <p class="muted" style="font-size:13px;margin:8px 0 0">Green: nothing unusual. Yellow: a few signs, worth a look. Red: strong signs, such as automation software, script clicks, or a high mark in a few minutes.</p></div>
+      <div class="card"><h3>Most common mistakes</h3>${d.mistakes.length ? d.mistakes.map(m => `<div class="catrow" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) 48px" title="${m.n} students"><span style="font-size:13px">${esc(m.text)}</span><div class="track"><i style="width:${m.pct}%;background:var(--peach)"></i></div><span class="v">${m.pct}%</span></div>`).join('') : '<p class="muted">Nothing yet.</p>'}</div>
+      <div class="card"><h3>By section</h3><table class="t"><thead><tr><th>Section</th><th>Students</th><th>Average</th></tr></thead><tbody>${d.classes.map(c => `<tr><td>${esc(c.cls)}</td><td class="n">${c.n}</td><td class="n">${c.avg}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No data</td></tr>'}</tbody></table>
+        <h3 style="margin-top:16px">All submissions</h3><div style="max-height:320px;overflow:auto"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Mark</th><th>Min</th><th>Integrity</th></tr></thead><tbody>${d.students.map((x, i) => [x, i]).sort((a, b) => b[0].total - a[0].total).map(([x, i]) => `<tr class="click" data-st="${i}"><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td class="n">${x.total}</td><td class="n">${x.time}</td><td>${x.integ ? `<span class="idot ${esc(x.integ)}"></span>${esc(x.integ)}` : ''}</td></tr>`).join('')}</tbody></table></div></div>
+    </div>`;
+  $('#d-ref').onclick = loadDash;
+  $('#dash-body').querySelectorAll('[data-st]').forEach(tr => tr.onclick = () => {
+    const x = d.students[+tr.dataset.st];
+    modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2>${esc(x.name)}</h2><button class="btn ghost small" id="st-close">Close</button></div>
+      <p class="muted">${esc(x.matric)} · ${esc(x.cls)} · mark ${x.total} · ${x.time} min</p>
+      <p style="font-weight:800"><span class="idot ${esc(x.integ)}"></span>Integrity: ${esc(x.integ || 'not recorded')}</p>
+      ${x.flags ? `<ul>${x.flags.split('; ').map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="muted">No flags.</p>'}
+      <h3 style="margin-top:12px">Own-words explanations</h3><div style="white-space:pre-wrap;background:var(--bg);border-radius:14px;padding:12px;max-height:260px;overflow:auto;font-size:14px">${esc(x.expl || '(none)')}</div>
+      <p class="muted" style="font-size:13px">Flags are signs to look into, not proof.</p>`, c => { c.querySelector('#st-close').onclick = closeModal; });
+  });
+  $$('#dash-body [data-set]').forEach(b => b.onclick = async () => {
+    const on = !b.classList.contains('on'); b.classList.toggle('on', on);
+    try { const r = await api('apiSetSetting', U.dashPin, b.dataset.set, on); if (r.ok) { S.cfg = await api('apiConfig'); toast('Saved to your Google Sheet'); } else toast(r.msg || 'Not saved'); } catch (e) { toast('Not saved: ' + (e.message || e)); }
+  });
+}
+
+if (window.MOCK_API) window.__lab = { S, U, renderAll, renderSchema, enterPhase };
+init();
+}
+</script>
+</body>
+</html>

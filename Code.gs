@@ -1,0 +1,553 @@
+/****************************************************************
+ *  MY BAKERY – LAB 8 ERD PLATFORM  (Google Apps Script backend)
+ *  You do not need to edit this file. Marks and answers are in AnswerKey.gs.
+ ****************************************************************/
+
+var SHEET_SUBMISSIONS = 'Submissions';
+var SHEET_SETTINGS = 'Settings';
+var SHEET_DASHBOARD = 'Dashboard';
+
+var DEFAULT_SETTINGS = [
+  ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
+  ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
+  ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
+  ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
+  ['ERD_MINUTES', 45, 'Time for Mission 1 (ERD). Put 0 for no timer.'],
+  ['SCHEMA_MINUTES', 30, 'Time for Mission 2 (schema). Put 0 for no timer.'],
+  ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
+];
+
+// These are filled in by init_() once AnswerKey.gs is loaded.
+var CATS, HEADERS, MAXES, COL_TIME, COL_INTEG, COL_FLAGS, COL_EXPL;
+function init_() {
+  if (CATS) return;
+  var M = ANSWER_KEY.marking;
+  CATS = Object.keys(M).map(function (id) { return [id, M[id].label, M[id].group || 'erd']; });
+  MAXES = maxMarks_(ANSWER_KEY);
+  HEADERS = ['Timestamp', 'Name', 'Matric No', 'Section', 'ERD (' + MAXES.erd + ')', 'Schema (' + MAXES.schema + ')', 'Total (' + MAXES.total + ')']
+    .concat(CATS.map(function (c) { return c[1] + ' (' + MAXES.cats[c[0]] + ')'; }))
+    .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'Answer (do not edit)']);
+  COL_TIME = 7 + CATS.length; COL_INTEG = COL_TIME + 1; COL_FLAGS = COL_TIME + 2; COL_EXPL = COL_TIME + 3;
+}
+function maxMarks_(KEY) {
+  var q = { entities: Object.keys(KEY.entities).length, attributes: 0, optional: 0, relationships: KEY.relationships.length,
+    schema: (KEY.marking.schema && KEY.marking.schema.bestOf) || KEY.schema.length };
+  Object.keys(KEY.entities).forEach(function (n) { q.attributes += KEY.entities[n].attrs.length; });
+  KEY.relationships.forEach(function (k) { q.attributes += (k.attrs || []).length; if (k.partA[0] === 'P') q.optional++; if (k.partB[0] === 'P') q.optional++; });
+  var out = { qty: q, cats: {}, erd: 0, schema: 0, total: 0 };
+  Object.keys(KEY.marking).forEach(function (id) {
+    var m = KEY.marking[id], v = round2_((q[id] || 0) * m.perItem);
+    out.cats[id] = v; out[m.group === 'schema' ? 'schema' : 'erd'] += v;
+  });
+  out.erd = round2_(out.erd); out.schema = round2_(out.schema); out.total = round2_(out.erd + out.schema);
+  return out;
+}
+
+/* =============================================================
+ *  WEB APP
+ * ============================================================= */
+function doGet() {
+  init_();
+  setup_();
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('My Bakery ERD Lab')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('🧁 Lab 8')
+    .addItem('Set up / repair the tabs', 'menuSetup')
+    .addSeparator()
+    .addItem('Release answers to students', 'menuRelease')
+    .addItem('Hide answers again', 'menuHide')
+    .addItem('Show leaderboard', 'menuLeaderOn')
+    .addItem('Hide leaderboard', 'menuLeaderOff')
+    .addSeparator()
+    .addItem('Refresh Dashboard tab', 'menuDashboard')
+    .addItem('Re-mark all submissions (after changing AnswerKey)', 'menuRegrade')
+    .addToUi();
+}
+function menuSetup() { setup_(); toast_('Tabs are ready.'); }
+function menuRelease() { setSetting_('RELEASE_ANSWERS', true); toast_('Answers released. Students can now open their review.'); }
+function menuHide() { setSetting_('RELEASE_ANSWERS', false); toast_('Answers hidden.'); }
+function menuLeaderOn() { setSetting_('SHOW_LEADERBOARD', true); toast_('Leaderboard is visible.'); }
+function menuLeaderOff() { setSetting_('SHOW_LEADERBOARD', false); toast_('Leaderboard hidden.'); }
+function menuDashboard() { buildDashboardTab_(); toast_('Dashboard tab updated.'); }
+function menuRegrade() {
+  init_();
+  var sh = sheet_(SHEET_SUBMISSIONS), n = sh.getLastRow();
+  for (var r = 2; r <= n; r++) {
+    var json = sh.getRange(r, HEADERS.length).getValue();
+    if (!json) continue;
+    var g = gradeAnswer_(JSON.parse(json), ANSWER_KEY);
+    sh.getRange(r, 5, 1, 3 + CATS.length).setValues([[g.erd, g.schema, g.total].concat(CATS.map(function (c) { return g.cats[c[0]].score; }))]);
+  }
+  toast_('Re-marked ' + Math.max(0, n - 1) + ' submissions.');
+}
+function toast_(m) { SpreadsheetApp.getActive().toast(m, 'Lab 8', 6); }
+
+/* =============================================================
+ *  CALLED FROM THE WEB PAGE
+ * ============================================================= */
+function apiConfig() {
+  init_();
+  var s = settings_();
+  return {
+    labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
+    erdMinutes: Number(s.ERD_MINUTES) || 0, schemaMinutes: Number(s.SCHEMA_MINUTES) || 0,
+    max: MAXES, cats: CATS
+  };
+}
+
+function apiCheckMatric(matric) {
+  matric = normMatric_(matric);
+  if (!matric) return { ok: false, msg: 'Please enter your matric number.' };
+  if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
+  if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
+  return { ok: true };
+}
+
+function apiSubmit(payload) {
+  init_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var s = settings_();
+    if (!s.LAB_OPEN) return { ok: false, msg: 'The lab is closed. Your answer was not saved. Please tell your lecturer.' };
+    var st = payload.student || {};
+    var matric = normMatric_(st.matric);
+    if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
+    if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    var g = gradeAnswer_(payload, ANSWER_KEY);
+    var ig = computeIntegrity_(payload.integrity || {}, Math.round(g.total / MAXES.total * 100), payload.timeUsed || 0);
+    var json = JSON.stringify({ student: st, erd: payload.erd, schema: payload.schema, timeUsed: payload.timeUsed, integrity: payload.integrity || {} });
+    var row = [new Date(), String(st.name).trim(), matric, String(st.cls || '').trim(), g.erd, g.schema, g.total]
+      .concat(CATS.map(function (c) { return g.cats[c[0]].score; }))
+      .concat([Math.round((payload.timeUsed || 0) / 6) / 10, ig.level, ig.flags.join('; '), explainText_(payload.integrity), json]);
+    var sub = sheet_(SHEET_SUBMISSIONS);
+    sub.appendRow(row);
+    sub.getRange(sub.getLastRow(), COL_INTEG + 1).setBackground({ Green: '#E3F7EF', Yellow: '#FFF6D6', Red: '#FDE3E8' }[ig.level]);
+    return { ok: true, result: summary_(g), release: s.RELEASE_ANSWERS };
+  } finally { lock.releaseLock(); }
+}
+
+function apiResult(matric, name) {
+  init_();
+  var hit = findRow_(normMatric_(matric));
+  if (!hit) return { ok: false, msg: 'No submission found for this matric number.' };
+  var data = JSON.parse(hit.row[HEADERS.length - 1]);
+  if (normName_(data.student.name) !== normName_(name)) return { ok: false, msg: 'The name does not match this matric number.' };
+  var g = gradeAnswer_(data, ANSWER_KEY);
+  var out = { ok: true, student: data.student, result: summary_(g), release: settings_().RELEASE_ANSWERS };
+  if (out.release) out.review = { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) };
+  return out;
+}
+
+function apiLeaderboard() {
+  init_();
+  var s = settings_();
+  if (!s.SHOW_LEADERBOARD) return { ok: false };
+  var rows = allRows_().map(function (r) { return { name: r[1], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]) }; });
+  rows.sort(function (a, b) { return b.total - a.total || a.time - b.time; });
+  return { ok: true, rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
+}
+
+function apiDashboard(pin) {
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  return { ok: true, data: dashboardData_(allRows_()), settings: settings_() };
+}
+
+function apiSetSetting(pin, name, value) {
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  if (['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].indexOf(name) < 0) return { ok: false };
+  setSetting_(name, !!value);
+  return { ok: true, settings: settings_() };
+}
+
+/* =============================================================
+ *  SHEET HELPERS
+ * ============================================================= */
+function setup_() {
+  init_();
+  var ss = SpreadsheetApp.getActive();
+  var sub = ss.getSheetByName(SHEET_SUBMISSIONS) || ss.insertSheet(SHEET_SUBMISSIONS);
+  if (sub.getLastRow() > 0 && sub.getRange(1, 1, 1, sub.getLastColumn()).getValues()[0].join('|') !== HEADERS.join('|')) {
+    if (sub.getLastRow() === 1) sub.clear();
+    else { sub.setName(SHEET_SUBMISSIONS + ' (old ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm') + ')'); sub = ss.insertSheet(SHEET_SUBMISSIONS); }
+  }
+  if (sub.getLastRow() === 0) {
+    sub.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold').setBackground('#FCE4EC');
+    sub.setFrozenRows(1);
+  }
+  var set = ss.getSheetByName(SHEET_SETTINGS) || ss.insertSheet(SHEET_SETTINGS);
+  if (set.getLastRow() === 0) {
+    set.getRange(1, 1, 1, 3).setValues([['Setting', 'Value', 'What it does']]).setFontWeight('bold').setBackground('#E0F2F1');
+    set.setColumnWidth(1, 170); set.setColumnWidth(3, 460);
+  }
+  var have = set.getRange(1, 1, Math.max(1, set.getLastRow()), 1).getValues().map(function (r) { return r[0]; });
+  DEFAULT_SETTINGS.forEach(function (d) {
+    if (have.indexOf(d[0]) >= 0) return;
+    set.appendRow(d);
+    if (typeof d[1] === 'boolean') set.getRange(set.getLastRow(), 2).insertCheckboxes().setValue(d[1]);
+  });
+}
+
+function sheet_(name) { setup_(); return SpreadsheetApp.getActive().getSheetByName(name); }
+
+function settings_() {
+  var vals = sheet_(SHEET_SETTINGS).getDataRange().getValues(), s = {};
+  DEFAULT_SETTINGS.forEach(function (d) { s[d[0]] = d[1]; });
+  vals.slice(1).forEach(function (r) { if (r[0]) s[r[0]] = r[1]; });
+  ['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].forEach(function (k) { s[k] = s[k] === true || String(s[k]).toUpperCase() === 'TRUE'; });
+  return s;
+}
+
+function setSetting_(name, value) {
+  var sh = sheet_(SHEET_SETTINGS), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] === name) { sh.getRange(i + 1, 2).setValue(value); return; }
+}
+
+function allRows_() {
+  init_();
+  var sh = sheet_(SHEET_SUBMISSIONS);
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues().filter(function (r) { return r[2]; });
+}
+
+function findRow_(matric) {
+  if (!matric) return null;
+  var rows = allRows_();
+  for (var i = 0; i < rows.length; i++) if (normMatric_(rows[i][2]) === matric) return { index: i + 2, row: rows[i] };
+  return null;
+}
+
+function normMatric_(m) { return String(m || '').replace(/\s+/g, '').toUpperCase(); }
+function normName_(n) { return String(n || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+
+function dashboardData_(rows) {
+  init_();
+  var d = { max: MAXES.total, integrity: { Green: 0, Yellow: 0, Red: 0 }, count: rows.length, avg: 0, high: 0, low: 0, bins: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], cats: [], classes: [], mistakes: [], students: [] };
+  if (!rows.length) return d;
+  var totals = rows.map(function (r) { return Number(r[6]) || 0; });
+  d.avg = round1_(totals.reduce(function (a, b) { return a + b; }, 0) / rows.length);
+  d.high = Math.max.apply(null, totals); d.low = Math.min.apply(null, totals);
+  totals.forEach(function (t) { d.bins[Math.min(9, Math.floor(t / MAXES.total * 10))]++; });
+  d.cats = CATS.map(function (c, i) {
+    var w = MAXES.cats[c[0]], sum = 0;
+    rows.forEach(function (r) { sum += Number(r[7 + i]) || 0; });
+    return { id: c[0], label: c[1], pct: w ? Math.round(sum / rows.length / w * 100) : 0 };
+  });
+  var cls = {};
+  rows.forEach(function (r) { var k = r[3] || '(no section)'; cls[k] = cls[k] || { n: 0, sum: 0 }; cls[k].n++; cls[k].sum += Number(r[6]) || 0; });
+  d.classes = Object.keys(cls).sort().map(function (k) { return { cls: k, n: cls[k].n, avg: round1_(cls[k].sum / cls[k].n) }; });
+  var count = {};
+  rows.forEach(function (r) {
+    try { gradeAnswer_(JSON.parse(r[HEADERS.length - 1]), ANSWER_KEY).mistakes.forEach(function (m) { count[m] = (count[m] || 0) + 1; }); } catch (e) { }
+  });
+  d.mistakes = Object.keys(count).map(function (k) { return { text: k, n: count[k], pct: Math.round(count[k] / rows.length * 100) }; })
+    .sort(function (a, b) { return b.n - a.n; }).slice(0, 12);
+  d.students = rows.map(function (r) { return { name: r[1], matric: r[2], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') }; });
+  d.integrity = { Green: 0, Yellow: 0, Red: 0 };
+  d.students.forEach(function (x) { if (d.integrity[x.integ] != null) d.integrity[x.integ]++; });
+  return d;
+}
+
+function buildDashboardTab_() {
+  init_();
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(SHEET_DASHBOARD) || ss.insertSheet(SHEET_DASHBOARD);
+  sh.clear(); sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+  var d = dashboardData_(allRows_());
+  sh.getRange(1, 1, 4, 2).setValues([['Submissions', d.count], ['Average (/' + MAXES.total + ')', d.avg], ['Highest', d.high], ['Lowest', d.low]]);
+  sh.getRange(6, 1, 1, 2).setValues([['Topic', 'Class average %']]).setFontWeight('bold');
+  var cats = d.cats.slice().sort(function (a, b) { return a.pct - b.pct; });
+  if (cats.length) sh.getRange(7, 1, cats.length, 2).setValues(cats.map(function (c) { return [c.label, c.pct]; }));
+  var r0 = 9 + Math.max(cats.length, 1);
+  sh.getRange(r0, 1, 1, 3).setValues([['Most common mistakes', 'Students', '% of class']]).setFontWeight('bold');
+  if (d.mistakes.length) sh.getRange(r0 + 1, 1, d.mistakes.length, 3).setValues(d.mistakes.map(function (m) { return [m.text, m.n, m.pct]; }));
+  sh.setColumnWidth(1, 360);
+  if (cats.length) {
+    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.BAR).addRange(sh.getRange(6, 1, cats.length + 1, 2))
+      .setPosition(1, 5, 0, 0).setOption('title', 'Weakest topics (class average %)').setOption('legend', { position: 'none' })
+      .setOption('colors', ['#F48FB1']).setOption('hAxis', { minValue: 0, maxValue: 100 }).setOption('width', 640).setOption('height', 380).build());
+  }
+}
+
+/* =============================================================
+ *  INTEGRITY CHECK (flags for the lecturer to review, NOT proof)
+ * ============================================================= */
+function computeIntegrity_(ig, pct, timeUsed) {
+  var pts = 0, flags = [];
+  function add(p, msg) { pts += p; flags.push(msg); }
+  ig = ig || {};
+  if (ig.webdriver) add(5, 'Browser reports it is controlled by automation software');
+  if ((ig.untrusted || 0) > 3) add(4, (ig.untrusted) + ' clicks/keys were generated by a script, not a real person');
+  if ((ig.blur || 0) > 8) add(2, 'Left the lab page ' + ig.blur + ' times'); else if ((ig.blur || 0) > 3) add(1, 'Left the lab page ' + ig.blur + ' times');
+  if ((ig.hiddenSec || 0) > 300) add(1, 'Away from the lab page for ' + Math.round(ig.hiddenSec / 60) + ' min in total');
+  if ((ig.fsExit || 0) > 5) add(2, 'Exited fullscreen ' + ig.fsExit + ' times'); else if ((ig.fsExit || 0) > 2) add(1, 'Exited fullscreen ' + ig.fsExit + ' times');
+  var cp = (ig.paste || 0) + (ig.copy || 0);
+  if (cp >= 4) add(2, 'Tried to copy or paste ' + cp + ' times'); else if (cp >= 1) add(1, 'Tried to copy or paste ' + cp + ' times');
+  if ((ig.ctx || 0) >= 3) add(1, 'Right-clicked ' + ig.ctx + ' times');
+  if ((ig.drags || 0) >= 5 && (ig.teleDrags || 0) / ig.drags > 0.5) add(2, ig.teleDrags + ' of ' + ig.drags + ' drags jumped straight to place (no hand movement)');
+  if ((ig.mouseActions || 0) >= 10 && (ig.noMoveActions || 0) / ig.mouseActions > 0.6) add(2, 'Most clicks happened without any mouse movement before them');
+  if ((ig.actions || 0) > 30 && (ig.moves || 0) < 50) add(2, 'Very little mouse movement for ' + ig.actions + ' actions');
+  if ((ig.clickN || 0) >= 20 && ig.clickCV != null && ig.clickCV < 0.2) add(2, 'Clicks were evenly timed like a machine (variation ' + Math.round(ig.clickCV * 100) + '%)');
+  if (pct >= 70 && timeUsed > 0 && timeUsed < 300) add(4, 'Scored ' + pct + '% in under 5 minutes');
+  else if (pct >= 70 && timeUsed > 0 && timeUsed < 900) add(3, 'Scored ' + pct + '% in under 15 minutes');
+  (ig.explain || []).forEach(function (e, i) {
+    if (e.pasted) add(2, 'Explanation ' + (i + 1) + ' was pasted');
+    else if (e.cps > 12) add(2, 'Explanation ' + (i + 1) + ' was typed faster than a person can type (' + e.cps + ' chars/sec)');
+    if (!e.timeout && String(e.a || '').trim().length < 15) add(1, 'Explanation ' + (i + 1) + ' is very short');
+  });
+  if ((ig.reloads || 0) > 3) add(1, 'Reloaded the page ' + ig.reloads + ' times');
+  return { score: pts, level: pts >= 5 ? 'Red' : pts >= 2 ? 'Yellow' : 'Green', flags: flags };
+}
+function explainText_(ig) {
+  return ((ig && ig.explain) || []).map(function (e, i) { return 'Q' + (i + 1) + ': ' + e.q + '\nA: ' + (e.a || '') ; }).join('\n\n');
+}
+
+/* =============================================================
+ *  MARKING ENGINE (pure JavaScript, no Google services)
+ * ============================================================= */
+function round1_(x) { return Math.round(x * 10) / 10; }
+function round2_(x) { return Math.round(x * 100) / 100; }
+function up_(s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, '_'); }
+function lc_(s) { return String(s || '').trim().toLowerCase(); }
+function many_(c) { c = String(c || '').toUpperCase(); return c === 'N' ? 'M' : c; }
+function sameSet_(a, b) {
+  var A = a.map(lc_).sort().join('|'), B = b.map(lc_).sort().join('|');
+  return A === B;
+}
+function inList_(name, list) { return (list || []).map(lc_).indexOf(lc_(name)) >= 0; }
+function uniq_(list) { var seen = {}; return list.filter(function (x) { var k = lc_(x); if (seen[k]) return false; seen[k] = 1; return true; }); }
+function relLabel_(k) { return k.a === k.b ? k.a + ' ' + k.name + ' ' + k.b + ' (recursive)' : k.a + ' ' + k.name + ' ' + k.b; }
+
+function gradeAnswer_(ans, KEY) {
+  init_();
+  var strict = KEY.strictAttributes !== false, pen = KEY.penaliseExtras !== false;
+  var erd = ans.erd || { entities: [], rels: [] }, sch = ans.schema || { tables: [] };
+  var ents = erd.entities || [], rels = erd.rels || [];
+  var mistakes = [], detail = { entities: {}, missingEntities: [], attrs: {}, rels: {}, missingRels: [], special: [], tables: {}, missingTables: [] };
+  var raw = {};
+
+  /* ---- Entities ---- */
+  var byName = {}, keyNames = Object.keys(KEY.entities), good = 0, bad = 0;
+  ents.forEach(function (e) {
+    var n = up_(e.name);
+    if (KEY.entities[n] && !byName[n]) { byName[n] = e; good++; detail.entities[e.id] = { ok: true }; }
+    else {
+      bad++;
+      detail.entities[e.id] = { ok: false, hint: (KEY.wrongEntityHints || {})[n] || (byName[n] ? 'This entity is drawn twice.' : 'This is not an entity in the scenario.') };
+      mistakes.push('Wrong entity drawn: ' + n);
+    }
+  });
+  keyNames.forEach(function (n) { if (!byName[n]) { detail.missingEntities.push(n); mistakes.push('Missing entity: ' + n); } });
+  raw.entities = pen ? Math.max(0, good - bad) : good;
+
+  /* ---- Attributes (entity attributes + relationship attributes) ---- */
+  var attrGood = 0, attrBad = 0, multiOk = true, skillMulti = false;
+  ents.forEach(function (e) {
+    var k = detail.entities[e.id].ok ? KEY.entities[up_(e.name)] : null;
+    var list = [], seen = {};
+    (e.attrs || []).forEach(function (a) {
+      var belongs = !!(k && inList_(a.name, k.attrs.concat(k.optional || [])));
+      var keyOk = !k || (!!a.key === inList_(a.name, k.key));
+      var mOk = !k || (!!a.multi === inList_(a.name, k.multi));
+      if (a.multi && !(k && inList_(a.name, k.multi))) multiOk = false;
+      if (k && inList_(a.name, k.multi) && a.multi) skillMulti = true;
+      var dup = seen[lc_(a.name)]; seen[lc_(a.name)] = 1;
+      var marked = !!(k && !dup && inList_(a.name, k.attrs) && (!strict || (keyOk && mOk)));
+      if (marked) attrGood++;
+      if (k && !belongs && !dup) attrBad++;
+      list.push({ name: a.name, ok: belongs, keyOk: keyOk, multiOk: mOk, marked: marked });
+    });
+    detail.attrs[e.id] = { list: list, missing: [] };
+  });
+  keyNames.forEach(function (n) {
+    var k = KEY.entities[n], e = byName[n];
+    if (!e) return;
+    var names = (e.attrs || []).map(function (a) { return a.name; });
+    k.attrs.forEach(function (x) { if (!inList_(x, names)) { detail.attrs[e.id].missing.push(x); mistakes.push('Missing attribute: ' + n + '.' + x); } });
+    detail.attrs[e.id].list.forEach(function (x) {
+      if (!x.ok) mistakes.push('Wrong attribute on ' + n + ': ' + x.name);
+      else if (!x.keyOk) mistakes.push('Key not underlined correctly: ' + n + '.' + x.name);
+      else if (!x.multiOk) mistakes.push('Multivalued (double oval) wrong: ' + n + '.' + x.name);
+    });
+  });
+
+  /* ---- Relationships, cardinality, optional circles ---- */
+  var entById = {}; ents.forEach(function (e) { entById[e.id] = e; });
+  var used = {}, relGood = 0, relBad = 0, circGood = 0, circBad = 0, recursiveFound = false, unitPriceOk = false;
+  rels.forEach(function (r) {
+    var A = entById[r.a] ? up_(entById[r.a].name) : '?', B = entById[r.b] ? up_(entById[r.b].name) : '?';
+    var idx = -1;
+    KEY.relationships.forEach(function (k, i) {
+      if (idx < 0 && !used[i] && ((k.a === A && k.b === B) || (k.a === B && k.b === A))) idx = i;
+    });
+    var rattrs = (r.attrs || []).map(function (a) { return typeof a === 'string' ? a : a.name; });
+    if (idx < 0) {
+      relBad++;
+      attrBad += rattrs.length;
+      detail.rels[r.id] = { ok: false, hint: A === B ? 'There is no such recursive relationship.' : 'There is no relationship between ' + A + ' and ' + B + ' in the model answer.' };
+      mistakes.push('Wrong relationship: ' + A + ' - ' + B);
+      return;
+    }
+    used[idx] = true;
+    var k = KEY.relationships[idx];
+    var sides = (k.a === k.b) ? [[r.cardA, r.cardB, r.partA, r.partB], [r.cardB, r.cardA, r.partB, r.partA]]
+      : (k.a === A) ? [[r.cardA, r.cardB, r.partA, r.partB]] : [[r.cardB, r.cardA, r.partB, r.partA]];
+    var best = null;
+    sides.forEach(function (s, si) {
+      k.card.forEach(function (opt) {
+        var cA = many_(s[0]) === opt[0], cB = many_(s[1]) === opt[1];
+        var pA = inList_(s[2] || 'T', k.partA), pB = inList_(s[3] || 'T', k.partB);
+        var sc = (cA ? 2 : 0) + (cB ? 2 : 0) + (pA ? 1 : 0) + (pB ? 1 : 0);
+        if (!best || sc > best.sc) best = { sc: sc, cA: cA, cB: cB, pA: pA, pB: pB, s: s, flip: si === 1 || k.a !== A };
+      });
+    });
+    if (best.cA && best.cB) relGood++; else mistakes.push('Wrong cardinality: ' + relLabel_(k));
+    // optional circles: a side the student made optional ('P')
+    [[best.s[2], k.partA], [best.s[3], k.partB]].forEach(function (x) {
+      if ((x[0] || 'T') !== 'P') { if (x[1][0] === 'P') mistakes.push('Missing optional circle: ' + relLabel_(k)); return; }
+      if (x[1][0] === 'P') circGood++; else if (!inList_('P', x[1])) { circBad++; mistakes.push('Optional circle not needed: ' + relLabel_(k)); }
+    });
+    var sA = best.flip ? { c: best.cB, p: best.pB } : { c: best.cA, p: best.pA };
+    var sB = best.flip ? { c: best.cA, p: best.pA } : { c: best.cB, p: best.pB };
+    var attrOk = sameSet_(uniq_(rattrs), k.attrs || []);
+    uniq_(rattrs).forEach(function (a) { if (inList_(a, k.attrs)) attrGood++; else attrBad++; });
+    if (k.a === k.b) recursiveFound = true;
+    if ((k.attrs || []).length && attrOk) unitPriceOk = true;
+    if (!attrOk) mistakes.push('Relationship attribute wrong on: ' + relLabel_(k));
+    detail.rels[r.id] = { ok: true, cardA: sA.c, cardB: sB.c, partA: sA.p, partB: sB.p, attrOk: attrOk, expected: modelRelText_(k) };
+  });
+  KEY.relationships.forEach(function (k, i) { if (!used[i]) { detail.missingRels.push(modelRelText_(k)); mistakes.push('Missing relationship: ' + relLabel_(k)); } });
+  raw.attributes = pen ? Math.max(0, attrGood - attrBad) : attrGood;
+  raw.relationships = pen ? Math.max(0, relGood - relBad) : relGood;
+  raw.optional = pen ? Math.max(0, circGood - circBad) : circGood;
+
+  /* ---- Special elements (feedback only) ---- */
+  var multiRel = KEY.relationships.filter(function (k) { return (k.attrs || []).length; })[0];
+  detail.special = [
+    { label: 'skill drawn as a multivalued attribute (double oval) of WORKER', ok: skillMulti && multiOk },
+    { label: 'supervises drawn as a recursive (unary) relationship on WORKER', ok: recursiveFound },
+    { label: multiRel ? multiRel.attrs.join(', ') + ' drawn on the ' + multiRel.name + ' relationship' : 'Relationship attribute', ok: unitPriceOk }
+  ];
+  detail.special.forEach(function (x) { if (!x.ok) mistakes.push('Not done: ' + x.label); });
+
+  /* ---- Relational schema: best N correct tables ---- */
+  var variants = [KEY.schema].concat((KEY.schemaVariants || []).map(function (v) {
+    return KEY.schema.filter(function (t) { return (v.remove || []).indexOf(t.name) < 0; }).map(function (t) {
+      var c = (v.change || {})[t.name]; if (!c) return t;
+      return { name: t.name, cols: c.cols || t.cols, optional: c.optional || t.optional, pk: c.pk || t.pk, fk: c.fk || t.fk };
+    });
+  }));
+  var bestS = null;
+  var sm = KEY.marking.schema || {}, bestOf = sm.bestOf || KEY.schema.length, minFK = Math.min(bestOf, sm.minWithFK || 0);
+  variants.forEach(function (tables) {
+    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK);
+    // tables without any FK can fill at most (bestOf - minWithFK) of the counted places
+    s.correct = Math.min(bestOf, s.correctFK + Math.min(s.correctPlain, bestOf - minFK));
+    if (!bestS || s.correct > bestS.correct) bestS = s;
+  });
+  raw.schema = bestS.correct;
+  detail.tables = bestS.detail; detail.missingTables = bestS.missing; detail.modelSchema = bestS.model;
+  mistakes = mistakes.concat(bestS.mistakes);
+
+  /* ---- Scores ---- */
+  var cats = {}, erdT = 0, schT = 0;
+  CATS.forEach(function (c) {
+    var id = c[0], m = KEY.marking[id], qty = MAXES.qty[id] || 0;
+    var score = round2_(Math.min(qty, Math.max(0, raw[id] || 0)) * m.perItem);
+    cats[id] = { score: score, max: MAXES.cats[id], label: c[1], group: c[2] };
+    if (c[2] === 'schema') schT += score; else erdT += score;
+  });
+  return { cats: cats, erd: round2_(erdT), schema: round2_(schT), total: round2_(erdT + schT), max: MAXES.total, detail: detail, mistakes: uniq_(mistakes) };
+}
+
+function gradeSchema_(studentTables, keyTables, requireFK) {
+  var st = studentTables.map(function (t) {
+    var cols = [], seen = {};
+    (t.cols || []).forEach(function (c) { var k = lc_(c.name); if (!seen[k]) { seen[k] = 1; cols.push(c); } });
+    return { id: t.id, name: t.name, cols: cols };
+  });
+  var pairs = [];
+  keyTables.forEach(function (k, ki) {
+    st.forEach(function (t, ti) {
+      var S = t.cols.map(function (c) { return c.name; }).filter(function (n) { return !inList_(n, k.optional); });
+      var inter = S.filter(function (n) { return inList_(n, k.cols); }).length;
+      var jac = inter / (S.length + k.cols.length - inter || 1);
+      if (jac >= 0.34) pairs.push({ ki: ki, ti: ti, jac: jac + (up_(t.name) === k.name ? 0.001 : 0) });
+    });
+  });
+  pairs.sort(function (a, b) { return b.jac - a.jac; });
+  var kUsed = {}, tUsed = {}, res = { correct: 0, correctFK: 0, correctPlain: 0, tables: 0, pk: 0, fk: 0, max: keyTables.length, detail: {}, missing: [], mistakes: [] };
+  pairs.forEach(function (p) {
+    if (kUsed[p.ki] || tUsed[p.ti]) return;
+    kUsed[p.ki] = tUsed[p.ti] = true;
+    var k = keyTables[p.ki], t = st[p.ti];
+    var names = t.cols.map(function (c) { return c.name; });
+    var hits = names.filter(function (n) { return inList_(n, k.cols); }).length;
+    var extras = names.filter(function (n) { return !inList_(n, k.cols.concat(k.optional || [])); });
+    var missingCols = k.cols.filter(function (n) { return !inList_(n, names); });
+    var colScore = Math.max(0, (hits - extras.length) / k.cols.length);
+    var pkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.pk; }).map(function (c) { return c.name; }), k.pk);
+    var fkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.fk; }).map(function (c) { return c.name; }), k.fk);
+    res.tables += colScore; if (pkOk) res.pk++; if (fkOk) res.fk++;
+    var counted = colScore >= 1 && pkOk && (!requireFK || fkOk); if (counted) { if (k.fk.length) res.correctFK++; else res.correctPlain++; }
+    if (colScore < 1) res.mistakes.push('Wrong columns in table: ' + k.name);
+    if (!pkOk) res.mistakes.push('Wrong primary key in table: ' + k.name);
+    if (!fkOk && requireFK) res.mistakes.push('Wrong foreign key in table: ' + k.name);
+    res.detail[t.id] = {
+      ok: true, counted: counted, matched: k.name, extraCols: extras, missingCols: missingCols, pkOk: pkOk, fkOk: fkOk,
+      cols: t.cols.map(function (c) { return { name: c.name, ok: inList_(c.name, k.cols.concat(k.optional || [])), pkOk: !!c.pk === inList_(c.name, k.pk), fkOk: !!c.fk === inList_(c.name, k.fk) }; }),
+      expected: schemaText_(k)
+    };
+  });
+  st.forEach(function (t, ti) {
+    if (tUsed[ti]) return;
+    res.tables -= 0.5;
+    res.detail[t.id] = { ok: false, hint: 'This table does not match any table in the model answer.' };
+
+  });
+  keyTables.forEach(function (k, ki) { if (!kUsed[ki]) res.missing.push(schemaText_(k)); });
+  res.tables = Math.max(0, res.tables);
+  res.model = keyTables.map(schemaText_);
+  return res;
+}
+
+function schemaText_(k) {
+  return k.name + '(' + k.cols.concat(k.optional || []).map(function (c) {
+    var s = c; if (inList_(c, k.pk)) s = '_' + s + '_'; if (inList_(c, k.fk)) s += '*'; if (inList_(c, k.optional)) s = '[' + s + ']'; return s;
+  }).join(', ') + ')';
+}
+
+function modelRelText_(k) {
+  var c = k.card[0], rec = k.a === k.b;
+  var t = k.a + ' ' + c[0] + ' : ' + (c[0] === 'M' && c[1] === 'M' ? 'N' : c[1]) + ' ' + k.b + ' (' + k.name + (rec ? ', recursive' : '') + ')';
+  var circ = [];
+  if (k.partA[0] === 'P') circ.push(rec ? 'on the ' + c[1] + ' side' : 'next to ' + k.b);
+  if (k.partB[0] === 'P') circ.push(rec ? 'on the ' + c[0] + ' side' : 'next to ' + k.a);
+  return t + (circ.length ? ', optional circle ' + circ.join(' and ') : ', no optional circle') + ((k.attrs || []).length ? ', attribute ' + k.attrs.join(', ') + ' on the diamond' : '');
+}
+
+function modelAnswer_(KEY) {
+  var L = KEY.modelLayout || { entities: {}, relationships: {} }, i = 0;
+  var entities = Object.keys(KEY.entities).map(function (n) {
+    var k = KEY.entities[n], p = L.entities[n] || [200 + (i % 4) * 400, 200 + Math.floor(i / 4) * 400]; i++;
+    return { id: 'm_' + n, name: n, x: p[0], y: p[1], attrs: k.attrs.concat(k.optional || []).map(function (a) { return { name: a, key: inList_(a, k.key), multi: inList_(a, k.multi), optional: inList_(a, k.optional) }; }) };
+  });
+  var rels = KEY.relationships.map(function (k, j) {
+    var p = L.relationships[k.a + '|' + k.b];
+    return { id: 'mr' + j, name: k.name, a: 'm_' + k.a, b: 'm_' + k.b, cardA: k.card[0][0], cardB: k.card[0][1] === 'M' && k.card[0][0] === 'M' ? 'N' : k.card[0][1],
+      partA: k.partA[0], partB: k.partB[0], attrs: (k.attrs || []).map(function (a) { return { name: a }; }), x: p ? p[0] : null, y: p ? p[1] : null, pinned: !!p };
+  });
+  return { entities: entities, rels: rels };
+}
+
+function summary_(g) {
+  init_();
+  return { total: g.total, max: MAXES.total, erdMax: MAXES.erd, schemaMax: MAXES.schema, erd: g.erd, schema: g.schema, cats: CATS.map(function (c) { return { id: c[0], label: c[1], group: c[2], score: g.cats[c[0]].score, max: g.cats[c[0]].max }; }) };
+}
+
+if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_, modelAnswer_: modelAnswer_, summary_: summary_, dashboardData_: dashboardData_, computeIntegrity_: computeIntegrity_, maxMarks_: maxMarks_, init_: init_ };
