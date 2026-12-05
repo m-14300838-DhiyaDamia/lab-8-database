@@ -14,6 +14,7 @@ var DEFAULT_SETTINGS = [
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
   ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
+  ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Put 0 to turn it off.'],
   ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
 ];
 
@@ -50,7 +51,7 @@ function maxMarks_(KEY) {
 // Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
-  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiSetSetting: apiSetSetting
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiSetSetting: apiSetSetting
 };
 
 function doGet(e) {
@@ -126,7 +127,7 @@ function apiConfig() {
   var s = settings_();
   return {
     labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
-    totalMinutes: Number(s.TOTAL_MINUTES) || 0, now: Date.now(),
+    totalMinutes: Number(s.TOTAL_MINUTES) || 0, fkJustify: s.FK_JUSTIFY === '' || s.FK_JUSTIFY == null ? 2 : Number(s.FK_JUSTIFY) || 0, now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
@@ -210,6 +211,17 @@ function apiDashboard(pin, section) {
   d.sections = Object.keys(sections).sort();
   d.section = section || '';
   return { ok: true, data: d, settings: settings_() };
+}
+
+// Lecturer only: one student's drawn ERD and schema, marked against the model (any time, not tied to RELEASE_ANSWERS)
+function apiStudentWork(pin, matric) {
+  init_();
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  var hit = findRow_(normMatric_(matric));
+  if (!hit) return { ok: false, msg: 'No submission found for this matric number.' };
+  var data = JSON.parse(hit.row[HEADERS.length - 1]);
+  var g = gradeAnswer_(data, ANSWER_KEY);
+  return { ok: true, student: data.student, result: summary_(g), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
 }
 
 function apiSetSetting(pin, name, value) {
@@ -306,13 +318,21 @@ function dashboardData_(rows) {
     var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
     return { name: r[1], matric: r[2], cls: r[3], erd: Number(r[4]), schema: Number(r[5]), total: Number(r[6]),
       cats: CATS.map(function (c, i) { return Number(r[7 + i]) || 0; }), submitted: ts,
-      time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
+      fkWhy: fkWhy_(r[HEADERS.length - 1]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
   });
   d.erdMax = MAXES.erd; d.schemaMax = MAXES.schema;
   d.catMax = CATS.map(function (c) { return MAXES.cats[c[0]]; });
   d.integrity = { Green: 0, Yellow: 0, Red: 0 };
   d.students.forEach(function (x) { if (d.integrity[x.integ] != null) d.integrity[x.integ]++; });
   return d;
+}
+
+function fkWhy_(json) {
+  try {
+    var j = (JSON.parse(json).schema || {}).fkWhy || [];
+    if (!Array.isArray(j)) j = [j];
+    return j.filter(function (x) { return x && x.fk; }).map(function (x, i) { return (i + 1) + '. ' + x.fk + ': ' + (x.why || ''); }).join('\n');
+  } catch (e) { return ''; }
 }
 
 function buildDashboardTab_() {

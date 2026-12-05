@@ -32,6 +32,7 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 | RELEASE_ANSWERS | Keep it unticked during the lab. Tick it after the lab so students can see their mistakes and the model answer. |
 | SHOW_LEADERBOARD | Tick to show the class top 10 to students. |
 | TOTAL_MINUTES | Total time for the whole lab, ERD and schema together (45). The clock starts when a student starts Mission 1 and is recorded on the server, so refreshing or changing computer does not reset it. At 0 the work is submitted automatically. Put 0 for no timer. |
+| FK_JUSTIFY | How many foreign keys each student must justify (in their own words) before they can submit Mission 2. Default 2. Put 0 to turn it off. |
 | LECTURER_PIN | PIN for the lecturer dashboard on the web page. **Change it from 1234.** |
 
 You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
@@ -50,6 +51,7 @@ If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Versio
 - Their work is saved in the browser as they go, so a page refresh doesn't lose anything.
 - When the 45 minutes run out, the student's work is submitted automatically, whichever mission they are on.
 - After submitting they see only their mark. When you tick RELEASE_ANSWERS, they open **Check my result** to see their marked ERD, the model ERD and the model schema.
+- On the web **Lecturer dashboard**, click a student and choose **View this student's ERD and schema** to see their own ERD (marked) and tables, any time. You can download the ERD as an image or print / save as PDF. Their foreign key justifications are shown there and in the Excel file.
 - On the web **Lecturer dashboard**, pick a **Section** to see only that section (stats, mistakes, integrity, list). **⬇ Download Excel** saves the submissions shown (one section or all) as an .xlsx file to share with other lecturers.
 - Use **🧁 Lab 8 → Refresh Dashboard tab** to get a weakest-topics chart inside the sheet, for your discussion session.
 

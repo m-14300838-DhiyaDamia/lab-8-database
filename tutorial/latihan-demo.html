@@ -48,6 +48,9 @@ label{font-weight:700;font-size:14px;color:var(--soft);display:block;margin:10px
 .steam{animation:steam 2.6s ease-in-out infinite;opacity:.0}
 @keyframes steam{0%{opacity:0;transform:translateY(10px)}40%{opacity:.8}100%{opacity:0;transform:translateY(-26px)}}
 .mini-lb{margin-top:28px}
+@media print{.bar,#mbar,.toast,.drawer,#confetti,.fsgate,#rvtabs,#rv-png,#rv-print,#rv-back,.screen:not(#s-review){display:none!important}.rvbox{height:auto!important;overflow:visible!important;box-shadow:none!important}.rvgrid{display:block!important}#rvfb{max-height:none!important;box-shadow:none!important}}
+.fkbox{margin:14px 0 4px;padding:14px 16px;background:#fff6fa;border:2px dashed #ffc6da;border-radius:18px}.req{color:#c2577f;font-weight:800;font-size:11px;text-transform:uppercase;margin-left:6px}.fkitem{margin-top:10px}.fkitem label{font-weight:800;font-size:13px;margin:0 0 4px;display:block}.fkitem select{margin:0 0 6px}.fkbox textarea{width:100%;font:inherit;font-size:14px;border:2px solid var(--line);border-radius:12px;padding:8px 10px;resize:vertical}.fkbox .miss{border-color:#E5536F!important;background:#fff1f4}
+.fkwhy{font-size:13px;margin:10px 18px 0;padding:10px 12px;background:#f7f2ff;border-radius:12px}
 .foot{margin-top:30px;font-size:14px}.foot a{color:var(--soft);cursor:pointer;text-decoration:underline}
 /* LOGIN */
 .center{max-width:480px;margin:6vh auto}
@@ -292,6 +295,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
     </aside>
     <div style="overflow:auto;padding:4px">
       <div class="tables" id="tables"></div>
+      <div class="fkbox" id="fkbox"></div>
       <div class="mfoot"><button class="btn" id="submit">Submit to lecturer</button></div>
     </div>
   </div>
@@ -328,7 +332,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 
 <!-- ============ REVIEW ============ -->
 <section class="screen" id="s-review"><div class="wrap" style="max-width:1400px">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Your review</h2><button class="btn ghost small" data-go="result">Back to my marks</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 id="rv-title">Your review</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn mint small" id="rv-png" style="display:none">⬇ Download ERD image</button><button class="btn lav small" id="rv-print" style="display:none">🖨 Print / save PDF</button><button class="btn ghost small" id="rv-back" data-go="result">Back to my marks</button></div></div>
   <div class="tabs" id="rvtabs"><button class="on" data-rv="mine">My ERD (marked)</button><button data-rv="model">Model ERD</button><button data-rv="schema">Relational schema</button></div>
   <div class="rvgrid">
     <div>
@@ -414,6 +418,7 @@ var DEFAULT_SETTINGS = [
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
   ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
+  ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Put 0 to turn it off.'],
   ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
 ];
 
@@ -450,7 +455,7 @@ function maxMarks_(KEY) {
 // Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
-  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiSetSetting: apiSetSetting
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiSetSetting: apiSetSetting
 };
 
 function doGet(e) {
@@ -526,7 +531,7 @@ function apiConfig() {
   var s = settings_();
   return {
     labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
-    totalMinutes: Number(s.TOTAL_MINUTES) || 0, now: Date.now(),
+    totalMinutes: Number(s.TOTAL_MINUTES) || 0, fkJustify: s.FK_JUSTIFY === '' || s.FK_JUSTIFY == null ? 2 : Number(s.FK_JUSTIFY) || 0, now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
@@ -610,6 +615,17 @@ function apiDashboard(pin, section) {
   d.sections = Object.keys(sections).sort();
   d.section = section || '';
   return { ok: true, data: d, settings: settings_() };
+}
+
+// Lecturer only: one student's drawn ERD and schema, marked against the model (any time, not tied to RELEASE_ANSWERS)
+function apiStudentWork(pin, matric) {
+  init_();
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  var hit = findRow_(normMatric_(matric));
+  if (!hit) return { ok: false, msg: 'No submission found for this matric number.' };
+  var data = JSON.parse(hit.row[HEADERS.length - 1]);
+  var g = gradeAnswer_(data, ANSWER_KEY);
+  return { ok: true, student: data.student, result: summary_(g), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
 }
 
 function apiSetSetting(pin, name, value) {
@@ -706,13 +722,21 @@ function dashboardData_(rows) {
     var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
     return { name: r[1], matric: r[2], cls: r[3], erd: Number(r[4]), schema: Number(r[5]), total: Number(r[6]),
       cats: CATS.map(function (c, i) { return Number(r[7 + i]) || 0; }), submitted: ts,
-      time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
+      fkWhy: fkWhy_(r[HEADERS.length - 1]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
   });
   d.erdMax = MAXES.erd; d.schemaMax = MAXES.schema;
   d.catMax = CATS.map(function (c) { return MAXES.cats[c[0]]; });
   d.integrity = { Green: 0, Yellow: 0, Red: 0 };
   d.students.forEach(function (x) { if (d.integrity[x.integ] != null) d.integrity[x.integ]++; });
   return d;
+}
+
+function fkWhy_(json) {
+  try {
+    var j = (JSON.parse(json).schema || {}).fkWhy || [];
+    if (!Array.isArray(j)) j = [j];
+    return j.filter(function (x) { return x && x.fk; }).map(function (x, i) { return (i + 1) + '. ' + x.fk + ': ' + (x.why || ''); }).join('\n');
+  } catch (e) { return ''; }
 }
 
 function buildDashboardTab_() {
@@ -1069,6 +1093,7 @@ if (typeof module !== 'undefined') module.exports = {};
     apiResult:function(m,n){ var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); if(normName_(data.student.name)!==normName_(n)) return {ok:false,msg:'The name does not match this matric number.'}; var g=gradeAnswer_(data,ANSWER_KEY), rel=get().settings.RELEASE_ANSWERS; var o={ok:true,student:data.student,result:summary_(g),release:rel}; if(rel) o.review={detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}; return o; },
     apiLeaderboard:function(){ var d=get(); if(!d.settings.SHOW_LEADERBOARD) return {ok:false}; var rows=d.rows.map(function(r){return {name:r[1],cls:r[3],total:r[6],time:r[7+CATS.length]};}); rows.sort(function(a,b){return b.total-a.total||a.time-b.time;}); return {ok:true,rows:rows.slice(0,10)}; },
     apiDashboard:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; var secs={}; d.rows.forEach(function(r){ if(r[3]) secs[r[3]]=1; }); var rows=sec?d.rows.filter(function(r){return String(r[3])===String(sec);}):d.rows; var x=dashboardData_(rows); x.sections=Object.keys(secs).sort(); x.section=sec||''; return {ok:true,data:x,settings:d.settings}; },
+    apiStudentWork:function(pin,m){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); var g=gradeAnswer_(data,ANSWER_KEY); return {ok:true,student:data.student,result:summary_(g),review:{detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}}; },
     apiStart:function(m){ var d=get(); d.starts=d.starts||{}; var k=normMatric_(m); if(!d.starts[k]){ d.starts[k]=Date.now(); put(d);} return {ok:true,startedAt:d.starts[k],now:Date.now()}; },
     apiSetSetting:function(pin,k,v){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; d.settings[k]=!!v; put(d); return {ok:true,settings:d.settings}; },
     _perfect:perfect, _reset:function(){ try{localStorage.removeItem(KEYLS);}catch(e){} MEM=null; }
@@ -1738,6 +1763,39 @@ function renderSchema() {
   $('#colbank').innerHTML = (act ? `<p class="muted" style="font-size:13px;margin:0 0 6px">Adding to <b>${esc(act.name || 'new table')}</b></p>` : '<p class="muted" style="font-size:13px">Create a table first.</p>') +
     COL_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-col="${n}" ${act ? '' : 'disabled'}>${have.has(n) ? '✓ ' : ''}${n}</button>`).join('');
   $('#st2').textContent = `2 · Schema (${T.length} tables)`;
+  renderFkBox();
+}
+/* Required: justify N different foreign keys of the student's choice */
+const fkNeed = () => (S.cfg && S.cfg.fkJustify != null) ? Number(S.cfg.fkJustify) : 2;
+function fkList() { const o = []; S.schema.tables.forEach(t => t.cols.forEach(c => { if (c.fk) o.push(`${t.name || '(no name)'}.${c.name}`); })); return o; }
+function fkJ() {
+  if (!Array.isArray(S.schema.fkWhy)) S.schema.fkWhy = [];
+  while (S.schema.fkWhy.length < fkNeed()) S.schema.fkWhy.push({ fk: '', why: '' });
+  return S.schema.fkWhy;
+}
+function renderFkBox() {
+  const box = $('#fkbox'); if (!box) return;
+  const n = fkNeed(); if (!n) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  if (document.activeElement && box.contains(document.activeElement)) return;
+  const list = fkList(), J = fkJ();
+  J.forEach(j => { if (j.fk && list.indexOf(j.fk) < 0) j.fk = ''; });
+  box.innerHTML = `<h3 style="margin:0 0 4px">Justify ${n} foreign key${n > 1 ? 's' : ''} <span class="req">required</span></h3>
+    <p class="muted" style="font-size:13px;margin:0 0 8px">Choose ${n > 1 ? n + ' different foreign keys' : 'one foreign key'} in your tables. For each, explain in your own words which table it references and why it is in this table.</p>
+    ${list.length >= n ? J.slice(0, n).map((j, k) => `<div class="fkitem"><label for="fk-pick-${k}">Foreign key ${k + 1}</label><select id="fk-pick-${k}" data-fkk="${k}" class="inp"><option value="">Choose a foreign key</option>${list.map(f => `<option ${f === j.fk ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
+      <textarea id="fk-why-${k}" data-fkw="${k}" rows="2" placeholder="e.g. lecturer_id in COURSE references LECTURER because each course is taught by exactly one lecturer.">${esc(j.why || '')}</textarea></div>`).join('')
+    : `<p style="font-size:13px;margin:0">Mark at least ${n} columns as <b>FK</b> first (you have ${list.length}), then come back here.</p>`}`;
+}
+document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.fkk; if (k != null) { fkJ()[+k].fk = e.target.value; e.target.classList.remove('miss'); save(); } });
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.fkw; if (k != null) { fkJ()[+k].why = e.target.value.slice(0, 500); e.target.classList.remove('miss'); save(); } });
+function fkProblem() {
+  const n = fkNeed(); if (!n) return '';
+  const list = fkList(); if (list.length < n) return `Your tables have ${list.length} foreign key${list.length === 1 ? '' : 's'}. Mark at least ${n} columns as FK, then justify ${n} of them in the box under your tables.`;
+  const J = fkJ().slice(0, n), picked = J.map(j => j.fk);
+  if (picked.some(f => !f || list.indexOf(f) < 0)) return `Choose ${n} foreign keys in the box under your tables.`;
+  if (new Set(picked).size < n) return `Choose ${n} different foreign keys. You picked the same one twice.`;
+  if (J.some(j => String(j.why || '').trim().length < 15)) return 'Write at least one full sentence for each foreign key: which table it references and why it is there.';
+  return '';
 }
 $('#tables').addEventListener('click', e => {
   const T = S.schema.tables;
@@ -1760,7 +1818,7 @@ function renderColBankOnly() { const keep = document.activeElement; renderSchema
 $('#tables').addEventListener('input', e => {
   const id = e.target.dataset.tn; if (!id) return;
   const t = S.schema.tables.find(o => o.id === id); t.name = e.target.value.toUpperCase().replace(/[^A-Z0-9_ ]/g, '').replace(/ /g, '_');
-  e.target.closest('.tcard').querySelector('.notation').innerHTML = notation(t); save();
+  e.target.closest('.tcard').querySelector('.notation').innerHTML = notation(t); save(); renderFkBox();
 });
 $('#colbank').addEventListener('click', e => {
   const b = e.target.closest('[data-col]'); if (!b) return;
@@ -1776,7 +1834,17 @@ $('#fromerd').onclick = () => {
 };
 $('#peek').onclick = () => modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>My ERD</h2><button class="btn ghost small" id="pk-close">Close</button></div><div style="overflow:auto;max-height:70vh;margin-top:10px;border-radius:14px;background:#FFFDF8">${staticSVG(S.erd)}</div>`,
   c => { c.style.maxWidth = '1100px'; c.querySelector('#pk-close').onclick = () => { c.style.maxWidth = ''; closeModal(); }; });
-function askSubmit() { confirmBox('Submit your lab?', `You have ${S.erd.entities.length} entities, ${S.erd.rels.length} relationships and ${S.schema.tables.length} tables. You can only submit once.`, 'Submit now', () => askExplain(1, doSubmit)); }
+function askSubmit() {
+  const prob = fkProblem();
+  if (prob) {
+    renderFkBox();
+    fkJ().forEach((j, k) => { const sel = $(`#fk-pick-${k}`), ta = $(`#fk-why-${k}`); if (sel && !j.fk) sel.classList.add('miss'); if (ta && String(j.why || '').trim().length < 15) ta.classList.add('miss'); });
+    $('#fkbox').scrollIntoView({ block: 'center' });
+    modal(`<h2>Justify your foreign keys first</h2><p class="muted">${esc(prob)}</p><button class="btn" id="mw-ok">OK</button>`, c => { c.querySelector('#mw-ok').onclick = closeModal; });
+    return;
+  }
+  confirmBox('Submit your lab?', `You have ${S.erd.entities.length} entities, ${S.erd.rels.length} relationships and ${S.schema.tables.length} tables. You can only submit once.`, 'Submit now', () => askExplain(1, doSubmit));
+}
 $('#bar-submit').onclick = askSubmit; $('#submit').onclick = askSubmit;
 
 /* ================================================================
@@ -1864,14 +1932,39 @@ function confetti(n) {
 /* ================================================================
    REVIEW MODE (only when lecturer releases answers)
    ================================================================ */
-function openReview() { U.rvTab = 'mine'; show('review'); renderReview(); }
+function openReview(lect) {
+  U.rvTab = 'mine'; U.rvLect = !!lect;
+  $('#rv-title').textContent = lect ? `${S.last.student.name} · ${S.last.student.matric}${S.last.student.cls ? ' · ' + S.last.student.cls : ''}` : 'Your review';
+  $('#rv-back').textContent = lect ? 'Back to dashboard' : 'Back to my marks';
+  $('#rv-back').dataset.go = lect ? 'dash' : 'result';
+  $('#rv-png').style.display = $('#rv-print').style.display = lect ? 'inline-flex' : 'none';
+  show('review'); renderReview();
+}
+$('#rv-print').onclick = () => window.print();
+$('#rv-png').onclick = () => {
+  const svg = $('#rvbox svg');
+  if (!svg) { toast('Open the "Student ERD" or "Model ERD" tab first.'); return; }
+  const vb = svg.viewBox.baseVal, scale = 2, w = Math.max(1200, vb.width), h = w * vb.height / vb.width;
+  const clone = svg.cloneNode(true); clone.setAttribute('width', w); clone.setAttribute('height', h); clone.removeAttribute('style');
+  const st = document.createElementNS('http://www.w3.org/2000/svg', 'style'); st.textContent = 'text{font-family:Nunito,"Segoe UI",Arial,sans-serif}'; clone.insertBefore(st, clone.firstChild);
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bg.setAttribute('x', vb.x); bg.setAttribute('y', vb.y); bg.setAttribute('width', vb.width); bg.setAttribute('height', vb.height); bg.setAttribute('fill', '#ffffff'); clone.insertBefore(bg, clone.firstChild);
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = w * scale; cv.height = h * scale;
+    const cx = cv.getContext('2d'); cx.scale(scale, scale); cx.drawImage(img, 0, 0, w, h);
+    const a = document.createElement('a'); a.download = `ERD-${String(S.last.student.matric).replace(/\W+/g, '')}-${U.rvTab === 'model' ? 'model' : 'student'}.png`; a.href = cv.toDataURL('image/png'); a.click();
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+};
 $('#rvtabs').addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (!b) return; U.rvTab = b.dataset.rv; renderReview(); });
 function renderReview() {
   const R = reviewData, d = R.detail;
   $$('#rvtabs button').forEach(b => b.classList.toggle('on', b.dataset.rv === U.rvTab));
+  $('#rvtabs [data-rv="mine"]').textContent = U.rvLect ? 'Student ERD (marked)' : 'My ERD (marked)';
   const KEYS = { mine: `<span><i style="background:${C.ok}"></i>Correct</span><span><i style="background:${C.bad}"></i>Wrong</span><span><i style="background:${C.warn}"></i>Partly right (hover for details)</span>`, model: `<span><i style="background:${C.ent}"></i>Model answer from your lecturer</span><span>Dashed oval = accepted but optional</span>`, schema: `<span><i style="background:var(--mint)"></i>Correct column</span><span><i style="background:var(--red2)"></i>Wrong column</span><span><u>Underlined</u> = PK · * = FK</span>` };
   $('#rvkey').innerHTML = KEYS[U.rvTab];
-  if (U.rvTab === 'mine') $('#rvbox').innerHTML = R.erd.entities.length ? staticSVG(R.erd, { status: d }) : '<p style="padding:20px">You did not draw an ERD.</p>';
+  if (U.rvTab === 'mine') $('#rvbox').innerHTML = R.erd.entities.length ? staticSVG(R.erd, { status: d }) : `<p style="padding:20px">${U.rvLect ? 'This student' : 'You'} did not draw an ERD.</p>`;
   if (U.rvTab === 'model') $('#rvbox').innerHTML = staticSVG(R.model);
   if (U.rvTab === 'schema') {
     $('#rvbox').innerHTML = `<div style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${(R.schema.tables || []).map(t => {
@@ -1879,7 +1972,7 @@ function renderReview() {
       return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
         <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = esc(c.name); if (c.pk) s = `<u>${s}</u>`; if (c.fk) s += '*'; return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
         ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${td.counted ? 'ok' : 'bad'}">${td.counted ? 'Counts toward marks' : 'Not counted'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
-    }).join('')}</div><div style="padding:0 18px 18px"><h3>Model relational schema</h3><ul style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${d.modelSchema.map(s => `<li>${fmtModel(s)}</li>`).join('')}</ul><p class="muted" style="font-size:13px">Underlined = primary key, * = foreign key, [ ] = optional column.</p></div>`;
+    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div style="padding:0 18px 18px"><h3>Model relational schema</h3><ul style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${d.modelSchema.map(s => `<li>${fmtModel(s)}</li>`).join('')}</ul><p class="muted" style="font-size:13px">Underlined = primary key, * = foreign key, [ ] = optional column.</p></div>`;
   }
   const r = S.last.result;
   const wrongEnts = R.erd.entities.filter(e => d.entities[e.id] && !d.entities[e.id].ok);
@@ -1901,7 +1994,7 @@ function renderReview() {
     <p><b>Special elements</b></p><ul>${d.special.map(s => `<li class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '✓' : '✗'} ${esc(s.label)}</li>`).join('')}</ul>
     ${d.missingTables.length ? `<p><b>Missing tables</b></p><ul style="font-family:ui-monospace,Menlo,monospace;font-size:13px">${d.missingTables.map(x => `<li>${fmtModel(x)}</li>`).join('')}</ul>` : ''}`;
 }
-function fmtModel(s) { return esc(s).replace(/_([A-Za-z]+)_/g, '<u>$1</u>'); }
+function fmtModel(s) { return esc(s).replace(/(^|[(\s,\[])_([A-Za-z0-9_]+?)_(?=[*,)\]\s]|$)/g, '$1<u>$2</u>'); }
 
 /* ================================================================
    LECTURER DASHBOARD
@@ -1915,9 +2008,9 @@ function loadSheetJS() {
 async function downloadExcel(d) {
   const head = ['Name', 'Matric No', 'Section', `ERD (${d.erdMax})`, `Schema (${d.schemaMax})`, `Total (${d.max})`]
     .concat(d.cats.map((c, i) => `${c.label} (${(d.catMax || [])[i]})`))
-    .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'Submitted at']);
+    .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'FK justifications', 'Submitted at']);
   const rows = d.students.slice().sort((a, b) => String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)))
-    .map(x => [x.name, String(x.matric), x.cls, x.erd, x.schema, x.total].concat(x.cats || []).concat([x.time, x.integ, x.flags, x.expl, x.submitted]));
+    .map(x => [x.name, String(x.matric), x.cls, x.erd, x.schema, x.total].concat(x.cats || []).concat([x.time, x.integ, x.flags, x.expl, x.fkWhy || '', x.submitted]));
   const base = 'Lab8-' + (d.section ? d.section.replace(/\s+/g, '') : 'AllSections') + '-' + new Date().toISOString().slice(0, 10);
   try {
     const X = await loadSheetJS();
@@ -1971,7 +2064,20 @@ function renderDash(d, s) {
       <p style="font-weight:800"><span class="idot ${esc(x.integ)}"></span>Integrity: ${esc(x.integ || 'not recorded')}</p>
       ${x.flags ? `<ul>${x.flags.split('; ').map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="muted">No flags.</p>'}
       <h3 style="margin-top:12px">Own-words explanations</h3><div style="white-space:pre-wrap;background:var(--bg);border-radius:14px;padding:12px;max-height:260px;overflow:auto;font-size:14px">${esc(x.expl || '(none)')}</div>
-      <p class="muted" style="font-size:13px">Flags are signs to look into, not proof.</p>`, c => { c.querySelector('#st-close').onclick = closeModal; });
+      <p class="muted" style="font-size:13px">Flags are signs to look into, not proof.</p>
+      <h3 style="margin-top:12px">Foreign key justifications</h3><div style="white-space:pre-wrap;background:var(--bg);border-radius:14px;padding:12px;font-size:14px">${esc(x.fkWhy || '(none)')}</div>
+      <button class="btn mint" id="st-work" style="margin-top:10px">🔍 View this student's ERD and schema</button>`, c => {
+      c.querySelector('#st-close').onclick = closeModal;
+      c.querySelector('#st-work').onclick = async () => {
+        oven('Opening the student\'s work...');
+        try {
+          const r = await api('apiStudentWork', U.dashPin, x.matric); closeModal();
+          if (!r.ok) { toast(r.msg || 'Could not open.'); return; }
+          reviewData = r.review; S.last = { student: r.student, result: r.result, release: true, review: r.review };
+          openReview(true);
+        } catch (e) { closeModal(); toast('Could not open: ' + (e.message || e)); }
+      };
+    });
   });
   $$('#dash-body [data-set]').forEach(b => b.onclick = async () => {
     const on = !b.classList.contains('on'); b.classList.toggle('on', on);
