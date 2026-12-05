@@ -323,7 +323,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
       <div class="donut"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="#FDE1EB" stroke-width="14"/><circle id="dring" cx="60" cy="60" r="50" fill="none" stroke="#F6A6C1" stroke-width="14" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" style="transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)"/></svg><div class="num"><div><b id="res-num">0</b><span id="res-of">out of 100</span></div></div></div>
       <p style="font-weight:800" id="res-split"></p>
       <div id="res-note"></div>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn lav" id="res-review" style="display:none">See my review</button><button class="btn ghost" data-go="home">Home</button></div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn lav" id="res-review" style="display:none">See my review</button><button class="btn mint" id="res-pdf" style="display:none">⬇ Download my report (PDF)</button><button class="btn ghost" data-go="home">Home</button></div>
     </div>
     <div>
       <div class="card"><h3>Marks by topic</h3><div id="res-cats"></div></div>
@@ -1224,6 +1224,7 @@ function showResult(d) {
   $('#res-note').innerHTML = d.release ? `<div class="note">Your lecturer has released the answers. Open your review to see which parts were wrong.</div>`
     : `<div class="note">The correct answers are hidden for now. When your lecturer releases them, come back and choose <b>Check my result</b> to see exactly which parts to fix.</div>`;
   $('#res-review').style.display = d.release ? 'inline-flex' : 'none';
+  $('#res-pdf').style.display = d.release ? 'inline-flex' : 'none';
   reviewData = d.review || null;
   confetti(r.total >= 50 ? 160 : 70);
   $('#res-lb').style.display = 'none';
@@ -1240,6 +1241,16 @@ $('#res-review').onclick = async () => {
     catch (e) { closeModal(); toast('Could not load the review.'); return; }
   }
   openReview();
+};
+$('#res-pdf').onclick = async () => {
+  const st = S.last && S.last.student; if (!st) return;
+  oven('Preparing your PDF report...');
+  try {
+    const r = await api('apiMyReport', st.matric, st.name);
+    if (!r.ok) { closeModal(); toast(r.msg || 'Could not prepare the report.'); return; }
+    const doc = await buildReport(r.report, Object.assign({}, RPT_DEF, (S.cfg && S.cfg.report) || {}));
+    closeModal(); doc.save(rptName(r.report));
+  } catch (e) { closeModal(); toast('Could not make the PDF: ' + (e.message || e)); }
 };
 $('#f-lookup').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1493,7 +1504,8 @@ async function buildReport(r, cfg) {
   row('Part', 'Mark', true);
   res.cats.forEach(c => row(c.label, `${c.score} / ${c.max}`));
   row('ERD', `${res.erd} / ${res.erdMax}`, true); row('Relational schema', `${res.schema} / ${res.schemaMax}`, true); row('TOTAL', `${res.total} / ${res.max}`, true);
-  y += 4; H('Integrity check (lecturer copy)');
+  if (r.integ === undefined) { y += 4; P(`Time used: ${r.time} min    Submitted: ${r.submitted || '-'}`, { size: 10 }); return doc; }
+  y += 4; H('Integrity check');
   P(`Level: ${r.integ || 'not recorded'}    Time used: ${r.time} min    Submitted: ${r.submitted || '-'}`);
   if (r.flags) r.flags.split('; ').forEach(f => P('• ' + f, { indent: 3 })); else P('No flags.', { italic: true });
   P('These are signs to look into, not proof.', { italic: true, size: 9.5 });

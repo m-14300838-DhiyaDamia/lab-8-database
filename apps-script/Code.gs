@@ -66,7 +66,7 @@ function maxMarks_(KEY) {
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
   apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting,
-  apiProgress: apiProgress, apiLive: apiLive
+  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport
 };
 
 function doGet(e) {
@@ -326,15 +326,27 @@ function apiReports(pin, section, matric) {
   var rows = allRows_().filter(function (r) { return canSee_(who, r[3]); });
   if (section) rows = rows.filter(function (r) { return String(r[3]) === String(section); });
   if (matric) rows = rows.filter(function (r) { return normMatric_(r[2]) === normMatric_(matric); });
-  var out = rows.map(function (r) {
-    var data = {}; try { data = JSON.parse(r[HEADERS.length - 1]); } catch (e) { }
-    var g = gradeAnswer_(data, ANSWER_KEY);
-    var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
-    return { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: summary_(g), erd: data.erd || { entities: [], rels: [] },
-      schema: data.schema || { tables: [] }, explain: ((data.integrity || {}).explain || []).map(function (e) { return { q: e.q, a: e.a || '' }; }),
-      integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), time: Number(r[COL_TIME]) || 0, submitted: ts, lecturer: lecturerFor_(r[3]) };
-  });
-  return { ok: true, reports: out };
+  return { ok: true, reports: rows.map(function (r) { return reportOf_(r, true); }) };
+}
+function reportOf_(r, lecturerCopy) {
+  var data = {}; try { data = JSON.parse(r[HEADERS.length - 1]); } catch (e) { }
+  var g = gradeAnswer_(data, ANSWER_KEY);
+  var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
+  var o = { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: summary_(g), erd: data.erd || { entities: [], rels: [] },
+    schema: data.schema || { tables: [] }, explain: ((data.integrity || {}).explain || []).map(function (e) { return { q: e.q, a: e.a || '' }; }),
+    time: Number(r[COL_TIME]) || 0, submitted: ts, lecturer: lecturerFor_(r[3]) };
+  if (lecturerCopy) { o.integ = String(r[COL_INTEG] || ''); o.flags = String(r[COL_FLAGS] || ''); }
+  return o;
+}
+
+// Student: their OWN report as a PDF (same as the lecturer's, with the integrity record), only after the lecturer releases the answers
+function apiMyReport(matric, name) {
+  init_();
+  if (!settings_().RELEASE_ANSWERS) return { ok: false, msg: 'Your lecturer has not released the answers yet.' };
+  var hit = findRow_(normMatric_(matric));
+  if (!hit) return { ok: false, msg: 'No submission found for this matric number.' };
+  if (normName_(hit.row[1]) !== normName_(name)) return { ok: false, msg: 'The name does not match this matric number.' };
+  return { ok: true, report: reportOf_(hit.row, true) };
 }
 
 function apiSetSetting(pin, name, value) {
