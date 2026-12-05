@@ -201,9 +201,15 @@ function apiLeaderboard() {
   return { ok: true, rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
 }
 
-function apiDashboard(pin) {
+function apiDashboard(pin, section) {
   if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
-  return { ok: true, data: dashboardData_(allRows_()), settings: settings_() };
+  var rows = allRows_(), sections = {};
+  rows.forEach(function (r) { if (r[3]) sections[r[3]] = 1; });
+  if (section) rows = rows.filter(function (r) { return String(r[3]) === String(section); });
+  var d = dashboardData_(rows);
+  d.sections = Object.keys(sections).sort();
+  d.section = section || '';
+  return { ok: true, data: d, settings: settings_() };
 }
 
 function apiSetSetting(pin, name, value) {
@@ -296,7 +302,14 @@ function dashboardData_(rows) {
   });
   d.mistakes = Object.keys(count).map(function (k) { return { text: k, n: count[k], pct: Math.round(count[k] / rows.length * 100) }; })
     .sort(function (a, b) { return b.n - a.n; }).slice(0, 12);
-  d.students = rows.map(function (r) { return { name: r[1], matric: r[2], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') }; });
+  d.students = rows.map(function (r) {
+    var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
+    return { name: r[1], matric: r[2], cls: r[3], erd: Number(r[4]), schema: Number(r[5]), total: Number(r[6]),
+      cats: CATS.map(function (c, i) { return Number(r[7 + i]) || 0; }), submitted: ts,
+      time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
+  });
+  d.erdMax = MAXES.erd; d.schemaMax = MAXES.schema;
+  d.catMax = CATS.map(function (c) { return MAXES.cats[c[0]]; });
   d.integrity = { Green: 0, Yellow: 0, Red: 0 };
   d.students.forEach(function (x) { if (d.integrity[x.integ] != null) d.integrity[x.integ]++; });
   return d;

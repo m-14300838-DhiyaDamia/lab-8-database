@@ -1201,10 +1201,35 @@ function fmtModel(s) { return esc(s).replace(/_([A-Za-z]+)_/g, '<u>$1</u>'); }
    LECTURER DASHBOARD
    ================================================================ */
 $('#f-pin').addEventListener('submit', async e => { e.preventDefault(); U.dashPin = $('#pin').value; loadDash(); });
+/* Excel export of the submissions shown (all sections or the chosen one) */
+function loadSheetJS() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.appendChild(sc); });
+}
+async function downloadExcel(d) {
+  const head = ['Name', 'Matric No', 'Section', `ERD (${d.erdMax})`, `Schema (${d.schemaMax})`, `Total (${d.max})`]
+    .concat(d.cats.map((c, i) => `${c.label} (${(d.catMax || [])[i]})`))
+    .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'Submitted at']);
+  const rows = d.students.slice().sort((a, b) => String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)))
+    .map(x => [x.name, String(x.matric), x.cls, x.erd, x.schema, x.total].concat(x.cats || []).concat([x.time, x.integ, x.flags, x.expl, x.submitted]));
+  const base = 'Lab8-' + (d.section ? d.section.replace(/\s+/g, '') : 'AllSections') + '-' + new Date().toISOString().slice(0, 10);
+  try {
+    const X = await loadSheetJS();
+    const ws = X.utils.aoa_to_sheet([head].concat(rows));
+    ws['!cols'] = head.map((h, i) => ({ wch: i === 0 ? 28 : i >= head.length - 3 ? 50 : Math.max(10, Math.min(24, h.length + 2)) }));
+    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, d.section ? d.section.slice(0, 31) : 'All sections');
+    X.writeFile(wb, base + '.xlsx');
+  } catch (e) {
+    const csv = [head].concat(rows).map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = base + '.csv'; a.click();
+    toast('Excel library could not load, so a CSV file (opens in Excel) was downloaded.');
+  }
+}
 async function loadDash() {
   $('#pin-err').textContent = 'Opening...';
   try {
-    const r = await api('apiDashboard', U.dashPin);
+    const r = await api('apiDashboard', U.dashPin, U.dashSec || '');
     if (!r.ok) { $('#pin-err').textContent = r.msg; return; }
     $('#pin-err').textContent = ''; $('#dash-login').style.display = 'none'; $('#dash-body').style.display = 'block';
     renderDash(r.data, r.settings);
@@ -1213,7 +1238,7 @@ async function loadDash() {
 function renderDash(d, s) {
   const weak = d.cats.slice().sort((a, b) => a.pct - b.pct);
   const maxBin = Math.max(1, ...d.bins);
-  $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `Class average ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px"><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
+  $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `${d.section ? esc(d.section) + ' average' : 'Class average'} ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="d-sec" style="margin:0;font-weight:800">Section</label><select id="d-sec" class="inp" style="width:auto;margin:0">${['', ...new Set(['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6', ...(d.sections || [])])].map(v => `<option value="${esc(v)}" ${v === (d.section || '') ? 'selected' : ''}>${v ? esc(v) : 'All sections'}</option>`).join('')}</select><button class="btn mint small" id="d-xls">⬇ Download Excel</button><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
     <div class="stats" style="margin-top:16px"><div class="stat"><span class="muted">Submissions</span><b>${d.count}</b></div><div class="stat"><span class="muted">Average</span><b>${d.avg}</b></div><div class="stat"><span class="muted">Highest</span><b>${d.high}</b></div><div class="stat"><span class="muted">Lowest</span><b>${d.low}</b></div></div>
     <div class="dgrid">
       <div class="card"><h3>Weakest topics first</h3><p class="muted" style="font-size:13px;margin:4px 0 8px">Class average mark for each topic, as % of its marks. Use the top rows in your discussion session.</p>
@@ -1231,6 +1256,8 @@ function renderDash(d, s) {
         <h3 style="margin-top:16px">All submissions</h3><div style="max-height:320px;overflow:auto"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Mark</th><th>Min</th><th>Integrity</th></tr></thead><tbody>${d.students.map((x, i) => [x, i]).sort((a, b) => b[0].total - a[0].total).map(([x, i]) => `<tr class="click" data-st="${i}"><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td class="n">${x.total}</td><td class="n">${x.time}</td><td>${x.integ ? `<span class="idot ${esc(x.integ)}"></span>${esc(x.integ)}` : ''}</td></tr>`).join('')}</tbody></table></div></div>
     </div>`;
   $('#d-ref').onclick = loadDash;
+  $('#d-sec').onchange = e => { U.dashSec = e.target.value; loadDash(); };
+  $('#d-xls').onclick = () => downloadExcel(d);
   $('#dash-body').querySelectorAll('[data-st]').forEach(tr => tr.onclick = () => {
     const x = d.students[+tr.dataset.st];
     modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2>${esc(x.name)}</h2><button class="btn ghost small" id="st-close">Close</button></div>

@@ -50,6 +50,7 @@ If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Versio
 - Their work is saved in the browser as they go, so a page refresh doesn't lose anything.
 - When the 45 minutes run out, the student's work is submitted automatically, whichever mission they are on.
 - After submitting they see only their mark. When you tick RELEASE_ANSWERS, they open **Check my result** to see their marked ERD, the model ERD and the model schema.
+- On the web **Lecturer dashboard**, pick a **Section** to see only that section (stats, mistakes, integrity, list). **⬇ Download Excel** saves the submissions shown (one section or all) as an .xlsx file to share with other lecturers.
 - Use **🧁 Lab 8 → Refresh Dashboard tab** to get a weakest-topics chart inside the sheet, for your discussion session.
 
 ## Integrity check (AI and cheating signs)
