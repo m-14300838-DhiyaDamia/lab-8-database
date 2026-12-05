@@ -1438,7 +1438,7 @@ async function buildReport(r, cfg) {
   doc.text(cfg.lab, W / 2, 136, { align: 'center' });
   doc.setFontSize(11); doc.text(cfg.title, W / 2, 142, { align: 'center' });
   doc.setFontSize(12); doc.text(cfg.semester, W / 2, 176, { align: 'center' }); doc.text(cfg.session, W / 2, 182, { align: 'center' });
-  const rows = [['Prepared by:', r.student.name], ['Matric Number:', r.student.matric], ['Year and Programme:', cfg.programme], ['Section:', r.student.cls], ['Lecturer:', cfg.lecturer || '-']];
+  const rows = [['Prepared by:', r.student.name], ['Matric Number:', r.student.matric], ['Year and Programme:', cfg.programme], ['Section:', r.student.cls], ['Lecturer:', r.lecturer || cfg.lecturer || '-']];
   let y = 222; doc.setLineWidth(0.3);
   rows.forEach(([a, b]) => { doc.rect(28, y, 42, 7); doc.rect(70, y, 112, 7); doc.setFontSize(10.5); doc.text(a, 30, y + 5); doc.text(String(b || ''), 72, y + 5); y += 7; });
   // ---- content pages ----
@@ -1515,7 +1515,7 @@ async function downloadReports(matric) {
 function reportSettings() {
   const c = rptCfg();
   modal(`<h2>PDF report details</h2><p class="muted" style="font-size:14px">These appear on the cover page of every report. They are saved in this browser.</p>
-    ${[['lecturer', 'Lecturer'], ['course', 'Course'], ['lab', 'Report title'], ['title', 'Lab title'], ['semester', 'Semester'], ['session', 'Session'], ['programme', 'Year and Programme']].map(([k, t]) => `<label for="rc-${k}">${t}</label><input id="rc-${k}" value="${esc(c[k] || '')}">`).join('')}
+    ${[['lecturer', 'Lecturer (only if the Section has no lecturer in Settings, LECTURER_BY_SECTION)'], ['course', 'Course'], ['lab', 'Report title'], ['title', 'Lab title'], ['semester', 'Semester'], ['session', 'Session'], ['programme', 'Year and Programme']].map(([k, t]) => `<label for="rc-${k}">${t}</label><input id="rc-${k}" value="${esc(c[k] || '')}">`).join('')}
     <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="rc-save">Save</button><button class="btn ghost" id="rc-no">Cancel</button></div>`, m => {
     m.querySelector('#rc-no').onclick = closeModal;
     m.querySelector('#rc-save').onclick = () => { const o = {}; Object.keys(RPT_DEF).forEach(k => { const i = m.querySelector('#rc-' + k); if (i) o[k] = i.value.trim(); }); localStorage.setItem('lab8ReportCfg', JSON.stringify(o)); closeModal(); toast('Report details saved.'); };
@@ -1554,7 +1554,7 @@ function renderDash(d, s) {
   $('#d-ref').onclick = loadDash;
   $('#d-sec').onchange = e => { U.dashSec = e.target.value; loadDash(); };
   $('#d-xls').onclick = () => downloadExcel(d);
-  $('#d-zip').onclick = () => { if (!rptCfg().lecturer) { reportSettings(); toast('Add your name for the report cover first, then click PDF reports again.'); return; } downloadReports(); };
+  $('#d-zip').onclick = () => downloadReports();
   $('#d-rcfg').onclick = reportSettings;
   $('#dash-body').querySelectorAll('[data-st]').forEach(tr => tr.onclick = () => {
     const x = d.students[+tr.dataset.st];

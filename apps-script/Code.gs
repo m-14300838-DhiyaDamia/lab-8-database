@@ -15,6 +15,7 @@ var DEFAULT_SETTINGS = [
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
   ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
   ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Put 0 to turn it off.'],
+  ['LECTURER_BY_SECTION', '', 'Lecturer name on the PDF report cover for each Section. Format: Sec 1, Sec 2 = Name; Sec 3 = Name'],
   ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
 ];
 
@@ -224,6 +225,17 @@ function apiStudentWork(pin, matric) {
   return { ok: true, student: data.student, result: summary_(g), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
 }
 
+// Lecturer name for a Section, from the LECTURER_BY_SECTION setting ("Sec 1, Sec 2 = Name; Sec 4 = Name")
+function lecturerFor_(sec) {
+  var want = String(sec || '').replace(/\s+/g, '').toLowerCase(), out = '';
+  String(settings_().LECTURER_BY_SECTION || '').split(';').forEach(function (part) {
+    var i = part.indexOf('='); if (i < 0) return;
+    var name = part.slice(i + 1).trim();
+    part.slice(0, i).split(',').forEach(function (s) { if (!out && s.replace(/\s+/g, '').toLowerCase() === want) out = name; });
+  });
+  return out;
+}
+
 // Lecturer only: everything needed to build the PDF lab reports (all students, or one section, or one matric)
 function apiReports(pin, section, matric) {
   init_();
@@ -237,7 +249,7 @@ function apiReports(pin, section, matric) {
     var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
     return { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: summary_(g), erd: data.erd || { entities: [], rels: [] },
       schema: data.schema || { tables: [] }, explain: ((data.integrity || {}).explain || []).map(function (e) { return { q: e.q, a: e.a || '' }; }),
-      integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), time: Number(r[COL_TIME]) || 0, submitted: ts };
+      integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), time: Number(r[COL_TIME]) || 0, submitted: ts, lecturer: lecturerFor_(r[3]) };
   });
   return { ok: true, reports: out };
 }

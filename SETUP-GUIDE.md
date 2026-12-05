@@ -33,6 +33,7 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 | SHOW_LEADERBOARD | Tick to show the class top 10 to students. |
 | TOTAL_MINUTES | Total time for the whole lab, ERD and schema together (45). The clock starts when a student starts Mission 1 and is recorded on the server, so refreshing or changing computer does not reset it. At 0 the work is submitted automatically. Put 0 for no timer. |
 | FK_JUSTIFY | How many foreign keys each student must justify (in their own words) before they can submit Mission 2. Default 2. Put 0 to turn it off. |
+| LECTURER_BY_SECTION | Lecturer name printed on the PDF report cover for each Section, e.g. `Sec 1, Sec 2, Sec 3 = Name A; Sec 4, Sec 5, Sec 6 = Name B`. A Section not listed uses the name typed in **Report details**. |
 | LECTURER_PIN | PIN for the lecturer dashboard on the web page. **Change it from 1234.** |
 
 You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
