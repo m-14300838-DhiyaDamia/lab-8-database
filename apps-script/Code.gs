@@ -486,6 +486,11 @@ function gradeAnswer_(ans, KEY) {
       if (idx < 0 && !used[i] && ((k.a === A && k.b === B) || (k.a === B && k.b === A))) idx = i;
     });
     var rattrs = (r.attrs || []).map(function (a) { return typeof a === 'string' ? a : a.name; });
+    // On a composite entity the parent keys are drawn as its key attributes: they are expected, not extra
+    if (r.assoc && entById[r.a] && entById[r.b]) {
+      var pk = {}; [entById[r.a], entById[r.b]].forEach(function (e) { (e.attrs || []).forEach(function (a) { if (a.key) pk[up_(a.name)] = 1; }); });
+      rattrs = rattrs.filter(function (n) { return !pk[up_(n)]; });
+    }
     if (idx < 0) {
       relBad++;
       attrBad += rattrs.length;
@@ -506,7 +511,16 @@ function gradeAnswer_(ans, KEY) {
         if (!best || sc > best.sc) best = { sc: sc, cA: cA, cB: cB, pA: pA, pB: pB, s: s, flip: si === 1 || k.a !== A };
       });
     });
-    if (best.cA && best.cB) relGood++; else mistakes.push('Wrong cardinality: ' + relLabel_(k));
+    var mn = k.card[0][0] === 'M' && k.card[0][1] === 'M', mode = KEY.compositeMN || 'either';
+    var assocMissing = mn && best.cA && best.cB && !r.assoc && mode !== 'either';
+    // a composite entity must also show the key of each parent entity, underlined, so it matches the relational schema
+    var needKeys = r.assoc && mn && k.a !== k.b ? [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []) : [];
+    var keyed = {}; (r.attrs || []).forEach(function (a) { if (a && a.key) keyed[up_(a.name)] = 1; });
+    var compKeysOk = needKeys.every(function (n) { return keyed[up_(n)]; });
+    if (best.cA && best.cB && !assocMissing && compKeysOk) relGood++;
+    else if (assocMissing) { if (mode === 'half') relGood += 0.5; mistakes.push('M:N not drawn as a composite entity: ' + relLabel_(k)); }
+    else if (!compKeysOk && best.cA && best.cB) mistakes.push('Composite entity needs the key of each parent entity, underlined: ' + relLabel_(k));
+    else mistakes.push('Wrong cardinality: ' + relLabel_(k));
     // optional circles: a side the student made optional ('P')
     [[best.s[2], k.partA], [best.s[3], k.partB]].forEach(function (x) {
       if ((x[0] || 'T') !== 'P') { if (x[1][0] === 'P') mistakes.push('Missing optional circle: ' + relLabel_(k)); return; }
@@ -519,7 +533,7 @@ function gradeAnswer_(ans, KEY) {
     if (k.a === k.b) recursiveFound = true;
     if ((k.attrs || []).length && attrOk) unitPriceOk = true;
     if (!attrOk) mistakes.push('Relationship attribute wrong on: ' + relLabel_(k));
-    detail.rels[r.id] = { ok: true, cardA: sA.c, cardB: sB.c, partA: sA.p, partB: sB.p, attrOk: attrOk, expected: modelRelText_(k) };
+    detail.rels[r.id] = { ok: true, cardA: sA.c && !assocMissing, cardB: sB.c && !assocMissing, partA: sA.p, partB: sB.p, attrOk: attrOk, assocMissing: assocMissing, keysOk: compKeysOk, expected: modelRelText_(k) + (mn && mode !== 'either' ? ', drawn as a composite entity' : '') };
   });
   KEY.relationships.forEach(function (k, i) { if (!used[i]) { detail.missingRels.push(modelRelText_(k)); mistakes.push('Missing relationship: ' + relLabel_(k)); } });
   raw.attributes = pen ? Math.max(0, attrGood - attrBad) : attrGood;
@@ -646,6 +660,14 @@ function modelAnswer_(KEY) {
     var p = L.relationships[k.a + '|' + k.b];
     return { id: 'mr' + j, name: k.name, a: 'm_' + k.a, b: 'm_' + k.b, cardA: k.card[0][0], cardB: k.card[0][1] === 'M' && k.card[0][0] === 'M' ? 'N' : k.card[0][1],
       partA: k.partA[0], partB: k.partB[0], attrs: (k.attrs || []).map(function (a) { return { name: a }; }), x: p ? p[0] : null, y: p ? p[1] : null, pinned: !!p };
+  });
+  rels.forEach(function (r, j) {
+    var k = KEY.relationships[j];
+    if (KEY.compositeMN && KEY.compositeMN !== 'either' && k.a !== k.b && k.card[0][0] === 'M' && k.card[0][1] === 'M') {
+      r.assoc = true; if (k.composite) r.name = k.composite;
+      var keys = [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []).map(function (n) { return { name: n, key: true }; });
+      r.attrs = keys.concat(r.attrs); r.pinned = false;
+    }
   });
   return { entities: entities, rels: rels };
 }

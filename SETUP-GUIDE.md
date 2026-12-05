@@ -43,6 +43,7 @@ You can also flip these switches from the **Lecturer dashboard** link at the bot
 - `entities`, `relationships`, `schema`: the model answer
 - `strictAttributes`: when true, a key attribute must be underlined and skill must be a double oval to get the mark
 - `penaliseExtras`: when true, each wrong entity, attribute, relationship or circle cancels one correct one, so students can't add everything to collect marks
+- `compositeMN`: how an M:N relationship must be drawn. `'half'` (current): a composite entity (diamond inside a box, 1 next to each entity, M next to the composite, parent keys underlined) gets the full relationship mark, a plain M:N diamond gets half. `'required'` gives the plain diamond 0, `'either'` accepts both. Students get no hint: they choose **+ Composite entity** themselves.
 
 If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy** (this keeps the same URL) so students get the update. Then use **🧁 Lab 8 → Re-mark all submissions** to re-mark anyone who already submitted.
 

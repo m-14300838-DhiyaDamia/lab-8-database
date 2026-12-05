@@ -90,7 +90,7 @@ details.sheet{margin-top:22px}details.sheet summary{cursor:pointer;font-weight:8
 .panel{background:#fff;border-radius:20px;box-shadow:var(--shadow);padding:16px;overflow:auto}
 .panel h3{margin-bottom:8px}.panel .sec{margin-bottom:16px}
 .tools{display:flex;gap:6px;flex-wrap:wrap}
-.tool{flex:1;border:0;border-radius:14px;padding:10px 6px;background:var(--lav2);font-weight:800;cursor:pointer;min-height:44px;font-size:14px}
+.tool{flex:1 1 40%;min-width:0;border:0;border-radius:14px;padding:10px 6px;background:var(--lav2);font-weight:800;cursor:pointer;min-height:44px;font-size:13px}
 .tool.on{background:var(--lav);color:#2e1f55;box-shadow:0 3px 0 #a993dc}
 .canvasbox{position:relative;border-radius:20px;overflow:auto;background:#FFFDF8;box-shadow:var(--shadow)}
 #erd{display:block;touch-action:none;user-select:none}
@@ -274,7 +274,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
   <div class="mgrid">
     <aside class="panel">
       <div class="sec"><h3>Mission 1: Draw the ERD</h3><p class="muted" style="font-size:14px;margin:4px 0 0">Chen notation. Add entities, give them attributes, then link them with relationships.</p></div>
-      <div class="sec"><div class="tools"><button class="tool on" data-tool="move" title="Shortcut V">Select &amp; move</button><button class="tool" data-tool="connect" title="Shortcut C">Add relationship</button></div></div>
+      <div class="sec"><div class="tools"><button class="tool on" data-tool="move" title="Shortcut V">Select &amp; move</button><button class="tool" data-tool="connect" title="Shortcut C">+ Relationship</button><button class="tool" data-tool="comp">+ Composite entity</button></div></div>
       <div class="sec"><h3>Pantry of entities</h3><p class="muted" style="font-size:13px;margin:0 0 6px">Not every item belongs in the ERD. Choose carefully.</p><div id="entbank"></div></div>
       <div class="sec"><div class="count" id="counts"></div></div>
       <div class="sec" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="undo">Undo</button><button class="btn ghost small" id="redo">Redo</button><button class="btn ghost small" id="tidy">Tidy attributes</button></div>
@@ -375,6 +375,7 @@ var ANSWER_KEY = {
     schema:        { label: 'Relational schema (best 5 tables)', perItem: 0.2, group: 'schema', bestOf: 5, minWithFK: 3 }
   },
   strictAttributes: true, penaliseExtras: true, schemaRequireFK: true,
+  compositeMN: 'half',
   entities: {
     DEPARTMENT: { attrs: ['dept_code', 'dept_name'], key: ['dept_code'] },
     LECTURER:   { attrs: ['lecturer_id', 'name', 'email'], key: ['lecturer_id'] },
@@ -385,7 +386,7 @@ var ANSWER_KEY = {
     { a: 'DEPARTMENT', b: 'LECTURER', name: 'employs',  card: [['1', 'M']], partA: ['T'], partB: ['T'] },
     { a: 'LECTURER',   b: 'COURSE',   name: 'teaches',  card: [['1', 'M']], partA: ['P'], partB: ['T'] },
     { a: 'LECTURER',   b: 'STUDENT',  name: 'advises',  card: [['1', 'M']], partA: ['P'], partB: ['T'] },
-    { a: 'STUDENT',    b: 'COURSE',   name: 'enrols',   card: [['M', 'M']], partA: ['T'], partB: ['P'], attrs: ['mark', 'grade'] }
+    { a: 'STUDENT',    b: 'COURSE',   name: 'enrols',   composite: 'ENROLMENT', card: [['M', 'M']], partA: ['T'], partB: ['P'], attrs: ['mark', 'grade'] }
   ],
   schema: [
     { name: 'DEPARTMENT',    cols: ['dept_code', 'dept_name'], pk: ['dept_code'], fk: [] },
@@ -897,6 +898,11 @@ function gradeAnswer_(ans, KEY) {
       if (idx < 0 && !used[i] && ((k.a === A && k.b === B) || (k.a === B && k.b === A))) idx = i;
     });
     var rattrs = (r.attrs || []).map(function (a) { return typeof a === 'string' ? a : a.name; });
+    // On a composite entity the parent keys are drawn as its key attributes: they are expected, not extra
+    if (r.assoc && entById[r.a] && entById[r.b]) {
+      var pk = {}; [entById[r.a], entById[r.b]].forEach(function (e) { (e.attrs || []).forEach(function (a) { if (a.key) pk[up_(a.name)] = 1; }); });
+      rattrs = rattrs.filter(function (n) { return !pk[up_(n)]; });
+    }
     if (idx < 0) {
       relBad++;
       attrBad += rattrs.length;
@@ -917,7 +923,16 @@ function gradeAnswer_(ans, KEY) {
         if (!best || sc > best.sc) best = { sc: sc, cA: cA, cB: cB, pA: pA, pB: pB, s: s, flip: si === 1 || k.a !== A };
       });
     });
-    if (best.cA && best.cB) relGood++; else mistakes.push('Wrong cardinality: ' + relLabel_(k));
+    var mn = k.card[0][0] === 'M' && k.card[0][1] === 'M', mode = KEY.compositeMN || 'either';
+    var assocMissing = mn && best.cA && best.cB && !r.assoc && mode !== 'either';
+    // a composite entity must also show the key of each parent entity, underlined, so it matches the relational schema
+    var needKeys = r.assoc && mn && k.a !== k.b ? [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []) : [];
+    var keyed = {}; (r.attrs || []).forEach(function (a) { if (a && a.key) keyed[up_(a.name)] = 1; });
+    var compKeysOk = needKeys.every(function (n) { return keyed[up_(n)]; });
+    if (best.cA && best.cB && !assocMissing && compKeysOk) relGood++;
+    else if (assocMissing) { if (mode === 'half') relGood += 0.5; mistakes.push('M:N not drawn as a composite entity: ' + relLabel_(k)); }
+    else if (!compKeysOk && best.cA && best.cB) mistakes.push('Composite entity needs the key of each parent entity, underlined: ' + relLabel_(k));
+    else mistakes.push('Wrong cardinality: ' + relLabel_(k));
     // optional circles: a side the student made optional ('P')
     [[best.s[2], k.partA], [best.s[3], k.partB]].forEach(function (x) {
       if ((x[0] || 'T') !== 'P') { if (x[1][0] === 'P') mistakes.push('Missing optional circle: ' + relLabel_(k)); return; }
@@ -930,7 +945,7 @@ function gradeAnswer_(ans, KEY) {
     if (k.a === k.b) recursiveFound = true;
     if ((k.attrs || []).length && attrOk) unitPriceOk = true;
     if (!attrOk) mistakes.push('Relationship attribute wrong on: ' + relLabel_(k));
-    detail.rels[r.id] = { ok: true, cardA: sA.c, cardB: sB.c, partA: sA.p, partB: sB.p, attrOk: attrOk, expected: modelRelText_(k) };
+    detail.rels[r.id] = { ok: true, cardA: sA.c && !assocMissing, cardB: sB.c && !assocMissing, partA: sA.p, partB: sB.p, attrOk: attrOk, assocMissing: assocMissing, keysOk: compKeysOk, expected: modelRelText_(k) + (mn && mode !== 'either' ? ', drawn as a composite entity' : '') };
   });
   KEY.relationships.forEach(function (k, i) { if (!used[i]) { detail.missingRels.push(modelRelText_(k)); mistakes.push('Missing relationship: ' + relLabel_(k)); } });
   raw.attributes = pen ? Math.max(0, attrGood - attrBad) : attrGood;
@@ -1057,6 +1072,14 @@ function modelAnswer_(KEY) {
     var p = L.relationships[k.a + '|' + k.b];
     return { id: 'mr' + j, name: k.name, a: 'm_' + k.a, b: 'm_' + k.b, cardA: k.card[0][0], cardB: k.card[0][1] === 'M' && k.card[0][0] === 'M' ? 'N' : k.card[0][1],
       partA: k.partA[0], partB: k.partB[0], attrs: (k.attrs || []).map(function (a) { return { name: a }; }), x: p ? p[0] : null, y: p ? p[1] : null, pinned: !!p };
+  });
+  rels.forEach(function (r, j) {
+    var k = KEY.relationships[j];
+    if (KEY.compositeMN && KEY.compositeMN !== 'either' && k.a !== k.b && k.card[0][0] === 'M' && k.card[0][1] === 'M') {
+      r.assoc = true; if (k.composite) r.name = k.composite;
+      var keys = [].concat(KEY.entities[k.a].key || [], KEY.entities[k.b].key || []).map(function (n) { return { name: n, key: true }; });
+      r.attrs = keys.concat(r.attrs); r.pinned = false;
+    }
   });
   return { entities: entities, rels: rels };
 }
@@ -1482,7 +1505,24 @@ function layoutAttrs(data) {
   });
   data.rels.forEach(r => {
     const free = (r.attrs || []).filter(a => !a.pinned);
-    free.forEach((a, i) => { a.dx = (i - (free.length - 1) / 2) * 120; a.dy = -78; });
+    if (!free.length) return;
+    if (!r.assoc) { free.forEach((a, i) => { a.dx = (i - (free.length - 1) / 2) * 120; a.dy = -78; }); return; }
+    // composite entity: try above, below, left and right of the box and keep the spot farthest from other shapes
+    const hw = dHW(r) + 10, hh = D_HH + 8, ws = free.map(a => aRx(a.name) * 2 + 14), tot = ws.reduce((x, y) => x + y, 0);
+    const rowAt = dy => { let pos = -tot / 2; return free.map((a, i) => { const c = pos + ws[i] / 2; pos += ws[i]; return [c, dy]; }); };
+    const colAt = sx => free.map((a, i) => [sx * (hw + aRx(a.name) + 24), (i - (free.length - 1) / 2) * (2 * A_RY + 12)]);
+    const others = [];
+    data.entities.forEach(e => { others.push([e.x, e.y]); (e.attrs || []).forEach(a => others.push([e.x + a.dx, e.y + a.dy])); });
+    data.rels.forEach(o => { if (o !== r) others.push([o.x, o.y]); });
+    const A = data.entities.find(e => e.id === r.a), B = data.entities.find(e => e.id === r.b);
+    const segs = []; data.rels.forEach(o => [o.a, o.b].forEach(id => { const E = data.entities.find(e => e.id === id); if (E) segs.push([o.x, o.y, E.x, E.y]); }));
+    const onLink = (x, y, w) => segs.some(([x1, y1, x2, y2]) => { const vx = x2 - x1, vy = y2 - y1, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - x1) * vx + (y - y1) * vy) / L2)); const dx = x1 + vx * t - x, dy = y1 + vy * t - y; return Math.hypot(dx / (w + 8), dy / (A_RY + 8)) < 1; });
+    let best = null, bs = -1;
+    [rowAt(-(hh + A_RY + 30)), rowAt(hh + A_RY + 30), colAt(-1), colAt(1)].forEach(c => {
+      let sc = 1e9; c.forEach(([dx, dy], k) => { const x = r.x + dx, y = r.y + dy; others.forEach(([ox, oy]) => { sc = Math.min(sc, Math.hypot(x - ox, (y - oy) * 2)); }); if (onLink(x, y, aRx(free[k].name))) sc = Math.min(sc, 0); });
+      if (sc > bs) { bs = sc; best = c; }
+    });
+    free.forEach((a, i) => { a.dx = best[i][0]; a.dy = best[i][1]; });
   });
 }
 function rectEdge(cx, cy, hw, hh, ux, uy) { const tx = Math.abs(ux) > 1e-6 ? hw / Math.abs(ux) : 1e9, ty = Math.abs(uy) > 1e-6 ? hh / Math.abs(uy) : 1e9; return Math.min(tx, ty); }
@@ -1537,18 +1577,25 @@ function erdMarkup(data, o = {}) {
       let best = cands[0], bestScore = -1;
       cands.forEach(k => { const sc = clear(bx + px * k, by + py * k); if (sc > bestScore) { bestScore = sc; best = k; } });
       const lx = bx + px * best, ly = by + py * best + 6;
-      if (card) labels += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="17" font-weight="800" fill="${ccol}" stroke="#FFFDF8" stroke-width="5" paint-order="stroke" font-family="Fredoka">${esc(card)}</text>`;
+      const lab = (x, y, t) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="17" font-weight="800" fill="${ccol}" stroke="#FFFDF8" stroke-width="5" paint-order="stroke" font-family="Fredoka">${esc(t)}</text>`;
+      if (card && r.assoc && A !== B) {
+        // composite (associative) entity: 1 next to the parent entity, M next to the composite box
+        labels += lab(lx, ly, '1');
+        const be = rectEdge(0, 0, hw + 10, D_HH + 8, -ux, -uy) + 16;
+        labels += lab(r.x - ux * be + px * 15, r.y - uy * be + py * 15 + 6, 'M');
+      } else if (card) labels += lab(lx, ly, card);
     });
     (r.attrs || []).forEach(a => {
       const x = r.x + a.dx, y = r.y + a.dy, rx = aRx(a.name);
       let stroke = C.attr; if (rs && rs.ok) stroke = rs.attrOk ? C.ok : C.bad;
       lines += `<line x1="${r.x}" y1="${r.y}" x2="${x}" y2="${y}" stroke="${C.ln}" stroke-width="1.6"/>`;
-      shapes += `<g transform="translate(${x} ${y})" data-k="rattr" data-rid="${r.id}" data-name="${esc(a.name)}" style="cursor:${o.edit ? 'grab' : 'default'}"><g class="${popc(r.id + ':' + a.name)}"><ellipse rx="${rx}" ry="${A_RY}" fill="${C.attrF}" stroke="${stroke}" stroke-width="2"/><text text-anchor="middle" dy="5" font-size="14" font-weight="700" fill="#4A3550">${esc(a.name)}</text></g></g>`;
+      shapes += `<g transform="translate(${x} ${y})" data-k="rattr" data-rid="${r.id}" data-name="${esc(a.name)}" style="cursor:${o.edit ? 'grab' : 'default'}"><g class="${popc(r.id + ':' + a.name)}"><ellipse rx="${rx}" ry="${A_RY}" fill="${C.attrF}" stroke="${stroke}" stroke-width="2"/><text text-anchor="middle" dy="5" font-size="14" font-weight="700" fill="#4A3550" ${r.assoc && a.key ? 'text-decoration="underline"' : ''}>${esc(a.name)}</text></g></g>`;
     });
     const sel = o.sel && o.sel.type === 'rel' && o.sel.id === r.id;
     let stroke = C.rel, fill = C.relF, tip = '';
-    if (rs) { stroke = rs.ok ? (rs.cardA && rs.cardB && rs.partA && rs.partB && rs.attrOk ? C.ok : C.warn) : C.bad; fill = rs.ok ? '#F0FBF6' : '#FDE3E8'; tip = rs.ok ? 'Model: ' + rs.expected : rs.hint; }
+    if (rs) { stroke = rs.ok ? (rs.cardA && rs.cardB && rs.partA && rs.partB && rs.attrOk && rs.keysOk !== false ? C.ok : C.warn) : C.bad; fill = rs.ok ? '#F0FBF6' : '#FDE3E8'; tip = rs.ok ? 'Model: ' + rs.expected : rs.hint; }
     shapes += `<g transform="translate(${r.x} ${r.y})" data-k="rel" data-id="${r.id}" style="cursor:${o.edit ? 'grab' : 'default'}"><g class="${popc(r.id)}">${tip ? `<title>${esc(tip)}</title>` : ''}
+      ${r.assoc ? `<rect x="${-hw - 10}" y="${-D_HH - 8}" width="${2 * hw + 20}" height="${2 * D_HH + 16}" rx="4" fill="${C.entF}" stroke="${sel ? C.sel : rs ? stroke : C.ent}" stroke-width="${sel ? 4 : 2.6}"/>` : ''}
       <polygon points="0,${-D_HH} ${hw},0 0,${D_HH} ${-hw},0" fill="${fill}" stroke="${sel ? C.sel : stroke}" stroke-width="${sel ? 4 : 2.4}" ${sel ? 'class="glow"' : ''}/>
       <text text-anchor="middle" dy="5" font-size="14" font-weight="800" fill="#164a39">${esc(r.name || '?')}</text></g></g>`;
   });
@@ -1558,7 +1605,7 @@ function erdMarkup(data, o = {}) {
     const sel = o.sel && (o.sel.type === 'entity' || o.sel.type === 'attr') && (o.sel.id === e.id || o.sel.eid === e.id);
     const pend = o.pendingA === e.id;
     let stroke = C.ent, fill = C.entF; if (es) { stroke = es.ok ? C.ok : C.bad; fill = es.ok ? '#fff' : '#FDE3E8'; }
-    shapes += `<g transform="translate(${e.x} ${e.y})" data-k="ent" data-id="${e.id}" style="cursor:${o.edit ? (U.tool === 'connect' ? 'crosshair' : 'grab') : 'default'}"><g class="${popc(e.id)}">${es && !es.ok ? `<title>${esc(es.hint)}</title>` : ''}
+    shapes += `<g transform="translate(${e.x} ${e.y})" data-k="ent" data-id="${e.id}" style="cursor:${o.edit ? (U.tool === 'connect' || U.tool === 'comp' ? 'crosshair' : 'grab') : 'default'}"><g class="${popc(e.id)}">${es && !es.ok ? `<title>${esc(es.hint)}</title>` : ''}
       <rect x="${-w / 2}" y="${-ENT_H / 2}" width="${w}" height="${ENT_H}" rx="8" fill="${fill}" stroke="${pend ? C.sel : sel ? C.sel : stroke}" stroke-width="${sel || pend ? 4 : 2.6}" ${pend ? 'class="pulse"' : ''}/>
       <text text-anchor="middle" dy="6" font-size="16" font-weight="800" fill="#2e1f55" font-family="Fredoka">${esc(e.name)}</text></g></g>`;
   });
@@ -1601,9 +1648,9 @@ function renderCanvas() {
 function renderAll() { renderCanvas(); renderBank(); renderInspector(); renderCounts(); renderHint(); }
 function renderHint() {
   const h = $('#cvhint');
-  h.textContent = U.tool === 'connect' ? (U.pendingA ? 'Now click the second entity (click the same one again for a recursive relationship)' : 'Click the first entity of the relationship') :
+  h.textContent = U.tool === 'comp' ? (U.pendingA ? 'Now click the second entity' : 'Click the first entity the composite entity links') : U.tool === 'connect' ? (U.pendingA ? 'Now click the second entity (click the same one again for a recursive relationship)' : 'Click the first entity of the relationship') :
     !S.erd.entities.length ? 'Pick an entity from the pantry to start' : 'Drag shapes to arrange. Click a shape to edit it.';
-  h.style.background = U.tool === 'connect' ? 'var(--mint)' : 'var(--butter)';
+  h.style.background = U.tool === 'connect' || U.tool === 'comp' ? 'var(--mint)' : 'var(--butter)';
 }
 function renderBank() {
   const used = new Set(S.erd.entities.map(e => e.name));
@@ -1640,11 +1687,12 @@ svg.addEventListener('pointerdown', ev => {
   if (S.phase !== 'm1') return;
   const g = ev.target.closest('[data-k]'); const k = g ? g.dataset.k : 'bg';
   const [x, y] = svgPt(ev);
-  if (U.tool === 'connect') {
+  if (U.tool === 'connect' || U.tool === 'comp') {
     if (k === 'ent') {
       const id = g.dataset.id;
       if (!U.pendingA) { U.pendingA = id; renderCanvas(); renderHint(); }
-      else { makeRel(U.pendingA, id); }
+      else if (U.tool === 'comp' && U.pendingA === id) toast('A composite entity links two different entities. Click the second entity.');
+      else { makeRel(U.pendingA, id, U.tool === 'comp'); }
     } else { U.pendingA = null; renderCanvas(); renderHint(); }
     return;
   }
@@ -1676,12 +1724,13 @@ svg.addEventListener('pointerup', () => {
   if (d.k === 'rattr') U.sel = { type: 'rel', id: d.rid };
   renderCanvas(); renderInspector();
 });
-function makeRel(a, b) {
+function makeRel(a, b, comp) {
   pushUndo();
-  const r = { id: nid('r'), name: '', a, b, cardA: '', cardB: '', partA: 'T', partB: 'T', attrs: [] };
+  const r = { id: nid('r'), name: '', a, b, cardA: comp ? 'M' : '', cardB: comp ? 'N' : '', partA: 'T', partB: 'T', attrs: [] };
+  if (comp) r.assoc = true;
   S.erd.rels.push(r); U.fresh.add(r.id); U.pendingA = null; U.sel = { type: 'rel', id: r.id };
   setTool('move'); renderAll(); save();
-  toast(a === b ? 'Recursive relationship added. Name it and set both sides.' : 'Relationship added. Name it and set both sides.');
+  toast(comp ? 'Composite entity added. Name it and add its attributes.' : a === b ? 'Recursive relationship added. Name it and set both sides.' : 'Relationship added. Name it and set both sides.');
   setTimeout(() => { const i = $('#rel-name'); i && i.focus(); }, 50);
 }
 document.addEventListener('keydown', e => {
@@ -1709,13 +1758,14 @@ const LEGEND = `<div class="legend">
   <svg viewBox="0 0 54 30"><ellipse cx="27" cy="15" rx="23" ry="11" fill="${C.attrF}" stroke="${C.attr}" stroke-width="2"/><line x1="15" y1="20" x2="39" y2="20" stroke="#4A3550" stroke-width="2"/></svg><span>Key attribute (underlined)</span>
   <svg viewBox="0 0 54 30"><ellipse cx="27" cy="15" rx="23" ry="11" fill="${C.attrF}" stroke="${C.attr}" stroke-width="2"/><ellipse cx="27" cy="15" rx="18" ry="7" fill="none" stroke="${C.attr}" stroke-width="1.6"/></svg><span>Multivalued attribute</span>
   <svg viewBox="0 0 54 30"><polygon points="27,3 51,15 27,27 3,15" fill="${C.relF}" stroke="${C.rel}" stroke-width="2"/></svg><span>Relationship</span>
+  <svg viewBox="0 0 54 30"><rect x="2" y="3" width="50" height="24" rx="2" fill="#fff" stroke="${C.ent}" stroke-width="2"/><polygon points="27,5 49,15 27,25 5,15" fill="${C.relF}" stroke="${C.rel}" stroke-width="2"/></svg><span>Composite entity</span>
   <svg viewBox="0 0 54 30"><rect x="0" y="6" width="14" height="18" fill="#fff" stroke="${C.ent}" stroke-width="2"/><line x1="14" y1="15" x2="54" y2="15" stroke="${C.ln}" stroke-width="2"/><circle cx="21" cy="15" r="6" fill="#fff" stroke="#4A3550" stroke-width="2"/></svg><span>Optional: circle next to the entity that may not take part</span>
   <svg viewBox="0 0 54 30"><rect x="0" y="6" width="14" height="18" fill="#fff" stroke="${C.ent}" stroke-width="2"/><line x1="14" y1="15" x2="54" y2="15" stroke="${C.ln}" stroke-width="2"/></svg><span>Mandatory: plain line, no circle</span></div>`;
 function renderInspector() {
   const s = U.sel, box = $('#insp');
   if (!s) {
     box.innerHTML = `<h3>Recipe card</h3><p class="muted" style="font-size:14px">Click any shape on the canvas to edit it here.</p>
-      <ol style="font-size:14px;padding-left:18px"><li>Add entities from the pantry.</li><li>Click an entity, then add its attributes. Mark the key and any multivalued attribute.</li><li>Choose <b>Add relationship</b>, click two entities (or one entity twice for a recursive one).</li><li>Name the relationship and choose 1:1, 1:M or M:N (for 1:M, pick the entity on the 1 side), and add a circle next to any entity that is optional.</li></ol>
+      <ol style="font-size:14px;padding-left:18px"><li>Add entities from the pantry.</li><li>Click an entity, then add its attributes. Mark the key and any multivalued attribute.</li><li>Choose <b>+ Relationship</b> (or <b>+ Composite entity</b>), click two entities (or one entity twice for a recursive one).</li><li>Name the relationship and choose 1:1, 1:M or M:N (for 1:M, pick the entity on the 1 side), and add a circle next to any entity that is optional.</li></ol>
       <h3 style="margin-top:14px">Chen notation</h3>${LEGEND}
       <p class="muted" style="font-size:13px">Cardinality is written next to each entity, for example LECTURER 1 ◇ M COURSE.</p>
       <p class="muted" style="font-size:13px">Shortcuts: C = add relationship, V = move, Delete = remove, Ctrl+Z = undo.</p>`;
@@ -1754,11 +1804,13 @@ function renderInspector() {
       ${type === '1M' ? `<div class="muted" style="font-size:12px;font-weight:700">Which entity is on the 1 side?</div><div class="seg">${[['A', nmA], ['B', nmB]].map(([v, t]) => `<button class="${oneSide === v ? 'on' : ''}" data-act="one" data-v="${v}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
     const side = (lbl, ent, cKey, pKey) => `<div class="side"><div class="t">${lbl}: ${esc(ent.name)}</div>
       <div class="muted" style="font-size:12px;font-weight:700">Is ${esc(ent.name)} optional here? (circle next to it)</div><div class="seg">${[['T', 'No, mandatory'], ['P', 'Yes, add circle']].map(([v, t]) => `<button class="${(r[pKey] || 'T') === v ? 'on' : ''}" data-act="set" data-k="${pKey}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>Relationship${A === B ? ' (recursive)' : ''}</h3><button class="btn ghost small" data-act="del">Delete</button></div>
-      <label for="rel-name">Name (a verb, e.g. place)</label><input id="rel-name" value="${esc(r.name)}" maxlength="24" placeholder="verb">
-      ${cardUI}${side(A === B ? 'Side 1' : 'Side A', A, 'cardA', 'partB')}${side(A === B ? 'Side 2' : 'Side B', B, 'cardB', 'partA')}
-      <h3 style="margin-top:10px">Attributes on this relationship</h3><p class="muted" style="font-size:13px;margin:2px 0 6px">Only if the scenario says an attribute belongs to the relationship itself.</p>
-      <div>${ATTR_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-act="rattr" data-n="${n}">${have.has(n) ? '✓ ' : ''}${n}</button>`).join('')}</div>`;
+    const compUI = `<div class="side"><div class="t">Cardinality</div><div class="muted" style="font-size:13px">A composite entity always links as 1 : M on each side (1 next to ${esc(A.name)} and ${esc(B.name)}, M next to the composite entity).</div></div>`;
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>${r.assoc ? 'Composite entity' : 'Relationship' + (A === B ? ' (recursive)' : '')}</h3><button class="btn ghost small" data-act="del">Delete</button></div>
+      <label for="rel-name">${r.assoc ? 'Name (a noun, e.g. enrolment)' : 'Name (a verb, e.g. place)'}</label><input id="rel-name" value="${esc(r.name)}" maxlength="24" placeholder="${r.assoc ? 'noun' : 'verb'}">
+      ${r.assoc ? compUI : cardUI}${side(A === B ? 'Side 1' : 'Side A', A, 'cardA', 'partB')}${side(A === B ? 'Side 2' : 'Side B', B, 'cardB', 'partA')}
+      <h3 style="margin-top:10px">Attributes on this ${r.assoc ? 'composite entity' : 'relationship'}</h3><p class="muted" style="font-size:13px;margin:2px 0 6px">${r.assoc ? 'Add the key of each parent entity, plus any attribute that belongs to the composite entity itself.' : 'Only if the scenario says an attribute belongs to the relationship itself.'}</p>
+      <div>${ATTR_BANK.map(n => `<button class="chip ${have.has(n) ? 'on' : ''}" data-act="rattr" data-n="${n}">${have.has(n) ? '✓ ' : ''}${n}</button>`).join('')}</div>
+      ${r.assoc && r.attrs.length ? `<div class="muted" style="font-size:12px;font-weight:700;margin-top:8px">Underline as key (tap to switch)</div><div>${r.attrs.map(a => `<button class="chip ${a.key ? 'on' : ''}" data-act="rkey" data-n="${esc(a.name)}">${a.key ? '<u>' + esc(a.name) + '</u>' : esc(a.name)}</button>`).join('')}</div>` : ''}`;
     const inp = box.querySelector('#rel-name');
     inp.addEventListener('focus', () => pushUndo(), { once: true });
     inp.oninput = () => { r.name = inp.value; renderCanvas(); save(); };
@@ -1769,6 +1821,8 @@ function renderInspector() {
       pushUndo();
       if (act === 'type') { const v = b.dataset.v; if (v === '11') { r.cardA = r.cardB = '1'; } else if (v === 'MN') { r.cardA = 'M'; r.cardB = 'N'; } else if (!(r.cardA === '1') !== !(r.cardB === '1')) { r.cardA = r.cardA === '1' ? '1' : 'M'; r.cardB = r.cardB === '1' ? '1' : 'M'; } else { r.cardA = '1'; r.cardB = 'M'; } }
       if (act === 'one') { r.cardA = b.dataset.v === 'A' ? '1' : 'M'; r.cardB = b.dataset.v === 'B' ? '1' : 'M'; }
+      if (act === 'rkey') { const a = r.attrs.find(o => o.name === b.dataset.n); if (a) a.key = !a.key; }
+
       if (act === 'set') r[b.dataset.k] = b.dataset.k.startsWith('part') ? b.dataset.v : (r[b.dataset.k] === b.dataset.v ? '' : b.dataset.v);
       if (act === 'rattr') { const n = b.dataset.n; if (have.has(n)) r.attrs = r.attrs.filter(a => a.name !== n); else { r.attrs.push({ name: n, dx: 0, dy: 0 }); U.fresh.add(r.id + ':' + n); } }
       renderCanvas(); renderInspector(); save();
@@ -2031,7 +2085,7 @@ function renderReview() {
   }).join('');
   const relIssues = R.erd.rels.map(rl => { const x = d.rels[rl.id]; if (!x) return ''; const A = R.erd.entities.find(e => e.id === rl.a), B = R.erd.entities.find(e => e.id === rl.b);
     if (!x.ok) return `<li class="bad">${esc(A.name)} – ${esc(B.name)}: ${esc(x.hint)}</li>`;
-    const p = []; if (!x.cardA || !x.cardB) p.push('cardinality'); if (!x.partA || !x.partB) p.push('optional circle'); if (!x.attrOk) p.push('relationship attribute');
+    const p = []; if (x.assocMissing) p.push('should be drawn as a composite entity'); else if (!x.cardA || !x.cardB) p.push('cardinality'); if (x.keysOk === false) p.push('parent keys (underlined) on the composite entity'); if (!x.partA || !x.partB) p.push('optional circle'); if (!x.attrOk) p.push('relationship attribute');
     return p.length ? `<li><b>${esc(rl.name || '?')}</b> (${esc(A.name)} – ${esc(B.name)}): wrong ${p.join(', ')}.<br><span class="muted">Model: ${esc(x.expected)}</span></li>` : ''; }).join('');
   $('#rvfb').innerHTML = `<h3>Score ${r.total} / ${r.max}</h3>${r.cats.map(c => `<div class="catrow" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 58px"><span style="font-size:13px">${esc(c.label)}</span><div class="track"><i style="width:${c.max ? c.score / c.max * 100 : 0}%;background:${c.group === 'erd' ? 'var(--pink)' : 'var(--lav)'}"></i></div><span class="v">${c.score}/${c.max}</span></div>`).join('')}
     <h3 style="margin-top:16px">What to fix</h3>
