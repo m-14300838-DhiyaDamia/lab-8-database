@@ -52,6 +52,7 @@ If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Versio
 - When the 45 minutes run out, the student's work is submitted automatically, whichever mission they are on.
 - After submitting they see only their mark. When you tick RELEASE_ANSWERS, they open **Check my result** to see their marked ERD, the model ERD and the model schema.
 - On the web **Lecturer dashboard**, click a student and choose **View this student's ERD and schema** to see their own ERD (marked) and tables, any time. You can download the ERD as an image or print / save as PDF. Their foreign key justifications are shown there and in the Excel file.
+- **PDF lab reports** (follows the faculty Lab Report Template): click **⚙ Report details** once to enter your name, semester and session for the cover page. Then click **⬇ PDF reports (ZIP)** to download a ZIP with one PDF per student (the section shown, or all sections in folders), or click a student and choose **⬇ PDF report** for one student. Each report has the cover page, the student's ERD, relational schema, foreign key justifications, own-words explanations, all marks and the integrity check. Reports are for lecturers only.
 - On the web **Lecturer dashboard**, pick a **Section** to see only that section (stats, mistakes, integrity, list). **⬇ Download Excel** saves the submissions shown (one section or all) as an .xlsx file to share with other lecturers.
 - Use **🧁 Lab 8 → Refresh Dashboard tab** to get a weakest-topics chart inside the sheet, for your discussion session.
 

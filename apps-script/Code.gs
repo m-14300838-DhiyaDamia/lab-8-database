@@ -51,7 +51,7 @@ function maxMarks_(KEY) {
 // Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
-  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiSetSetting: apiSetSetting
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting
 };
 
 function doGet(e) {
@@ -222,6 +222,24 @@ function apiStudentWork(pin, matric) {
   var data = JSON.parse(hit.row[HEADERS.length - 1]);
   var g = gradeAnswer_(data, ANSWER_KEY);
   return { ok: true, student: data.student, result: summary_(g), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
+}
+
+// Lecturer only: everything needed to build the PDF lab reports (all students, or one section, or one matric)
+function apiReports(pin, section, matric) {
+  init_();
+  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  var rows = allRows_();
+  if (section) rows = rows.filter(function (r) { return String(r[3]) === String(section); });
+  if (matric) rows = rows.filter(function (r) { return normMatric_(r[2]) === normMatric_(matric); });
+  var out = rows.map(function (r) {
+    var data = {}; try { data = JSON.parse(r[HEADERS.length - 1]); } catch (e) { }
+    var g = gradeAnswer_(data, ANSWER_KEY);
+    var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
+    return { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: summary_(g), erd: data.erd || { entities: [], rels: [] },
+      schema: data.schema || { tables: [] }, explain: ((data.integrity || {}).explain || []).map(function (e) { return { q: e.q, a: e.a || '' }; }),
+      integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), time: Number(r[COL_TIME]) || 0, submitted: ts };
+  });
+  return { ok: true, reports: out };
 }
 
 function apiSetSetting(pin, name, value) {
