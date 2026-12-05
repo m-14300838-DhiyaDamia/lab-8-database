@@ -7,13 +7,13 @@ var SHEET_SUBMISSIONS = 'Submissions';
 var SHEET_SETTINGS = 'Settings';
 var SHEET_DASHBOARD = 'Dashboard';
 
+var OLD_SETTINGS = ['ERD_MINUTES', 'SCHEMA_MINUTES'];
 var DEFAULT_SETTINGS = [
   ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
-  ['ERD_MINUTES', 45, 'Time for Mission 1 (ERD). Put 0 for no timer.'],
-  ['SCHEMA_MINUTES', 30, 'Time for Mission 2 (schema). Put 0 for no timer.'],
+  ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
   ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
 ];
 
@@ -49,7 +49,7 @@ function maxMarks_(KEY) {
 // The student page is hosted on GitHub Pages and talks to this script as a JSON API.
 // Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
 var API_FUNCTIONS = {
-  apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiSubmit: apiSubmit, apiResult: apiResult,
+  apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
   apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiSetSetting: apiSetSetting
 };
 
@@ -126,7 +126,7 @@ function apiConfig() {
   var s = settings_();
   return {
     labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
-    erdMinutes: Number(s.ERD_MINUTES) || 0, schemaMinutes: Number(s.SCHEMA_MINUTES) || 0,
+    totalMinutes: Number(s.TOTAL_MINUTES) || 0, now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
@@ -137,6 +137,21 @@ function apiCheckMatric(matric) {
   if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
   if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
   return { ok: true };
+}
+
+// Records when a student first starts Mission 1, so the timer cannot be reset by
+// refreshing, clearing the browser or moving to another computer.
+function apiStart(matric) {
+  matric = normMatric_(matric);
+  if (!matric) return { ok: false };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
+    var t = Number(props.getProperty(k));
+    if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
+    return { ok: true, startedAt: t, now: Date.now() };
+  } finally { lock.releaseLock(); }
 }
 
 function apiSubmit(payload) {
@@ -150,6 +165,8 @@ function apiSubmit(payload) {
     var matric = normMatric_(st.matric);
     if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
     if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    var started = Number(PropertiesService.getScriptProperties().getProperty('start_' + matric));
+    if (started) payload.timeUsed = Math.round((Date.now() - started) / 1000);
     var g = gradeAnswer_(payload, ANSWER_KEY);
     var ig = computeIntegrity_(payload.integrity || {}, Math.round(g.total / MAXES.total * 100), payload.timeUsed || 0);
     var json = JSON.stringify({ student: st, erd: payload.erd, schema: payload.schema, timeUsed: payload.timeUsed, integrity: payload.integrity || {} });
@@ -216,6 +233,7 @@ function setup_() {
     set.getRange(1, 1, 1, 3).setValues([['Setting', 'Value', 'What it does']]).setFontWeight('bold').setBackground('#E0F2F1');
     set.setColumnWidth(1, 170); set.setColumnWidth(3, 460);
   }
+  for (var i = set.getLastRow(); i >= 2; i--) if (OLD_SETTINGS.indexOf(set.getRange(i, 1).getValue()) >= 0) set.deleteRow(i);
   var have = set.getRange(1, 1, Math.max(1, set.getLastRow()), 1).getValues().map(function (r) { return r[0]; });
   DEFAULT_SETTINGS.forEach(function (d) {
     if (have.indexOf(d[0]) >= 0) return;

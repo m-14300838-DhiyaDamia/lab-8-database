@@ -31,7 +31,7 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 | LAB_OPEN | Tick to let students start and submit. Untick to close the lab. |
 | RELEASE_ANSWERS | Keep it unticked during the lab. Tick it after the lab so students can see their mistakes and the model answer. |
 | SHOW_LEADERBOARD | Tick to show the class top 10 to students. |
-| ERD_MINUTES / SCHEMA_MINUTES | Timers for Mission 1 and 2 (45 and 30). Put 0 for no timer. |
+| TOTAL_MINUTES | Total time for the whole lab, ERD and schema together (45). The clock starts when a student starts Mission 1 and is recorded on the server, so refreshing or changing computer does not reset it. At 0 the work is submitted automatically. Put 0 for no timer. |
 | LECTURER_PIN | PIN for the lecturer dashboard on the web page. **Change it from 1234.** |
 
 You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
@@ -48,7 +48,7 @@ If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Versio
 ## 6. During and after the lab
 - Students sign in with their name, matric number and class. Each matric number can submit once.
 - Their work is saved in the browser as they go, so a page refresh doesn't lose anything.
-- When a timer runs out, Mission 1 moves on to Mission 2 by itself, and Mission 2 submits by itself.
+- When the 45 minutes run out, the student's work is submitted automatically, whichever mission they are on.
 - After submitting they see only their mark. When you tick RELEASE_ANSWERS, they open **Check my result** to see their marked ERD, the model ERD and the model schema.
 - Use **🧁 Lab 8 → Refresh Dashboard tab** to get a weakest-topics chart inside the sheet, for your discussion session.
 

@@ -29,6 +29,6 @@ Pelajar guna pautan GitHub Pages: **https://m-14300838-dhiyadamia.github.io/lab-
 2. Tampal `apps-script/Code.gs` dalam fail `Code.gs`. Tampal `AnswerKey.gs` (dari folder projek peribadi, bukan dari repo ini) dalam fail skrip `AnswerKey`.
 3. **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. Pautan /exec kekal sama. (Kali pertama: *Deploy → New deployment → Web app*, *Execute as: Me*, *Who has access: Anyone*.)
 4. Jika pautan /exec berubah, kemas kini `API_URL` dalam `index.html`.
-5. Kawal makmal melalui tab **Settings** (LAB_OPEN, RELEASE_ANSWERS, SHOW_LEADERBOARD, pemasa, LECTURER_PIN). Tukar PIN daripada 1234.
+5. Kawal makmal melalui tab **Settings** (LAB_OPEN, RELEASE_ANSWERS, SHOW_LEADERBOARD, TOTAL_MINUTES = 45 minit untuk keseluruhan lab, LECTURER_PIN). Tukar PIN daripada 1234.
 
 Butiran penuh ada dalam [SETUP-GUIDE.md](SETUP-GUIDE.md).

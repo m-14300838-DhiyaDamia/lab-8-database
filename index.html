@@ -395,7 +395,7 @@ const SHEET_HTML = `<h3>Scenario</h3>
 <p>My Bakery has several branches. The key for the branch is the Branch Code, and other attributes include Location. Each product is produced at one or more branches. Each branch may be used to produce any number of products or none.</p>
 <p>My Bakery employs 400 workers. The key for the worker is the Worker Code, and other attributes are the Worker's Name, Address, Position and Skill. Each worker can possess more than one skill and work in one or more branches. Each branch must have one or many workers.</p>
 <p>Each worker is supervised by exactly one supervisor, who is also a worker. Each worker holding the supervisor position may supervise one or many workers, but not all workers are supervisors, so a worker may supervise no one.</p>
-<h3>Your tasks</h3><p>1. Construct an ERD (Chen notation) with entities, attributes, keys, relationships, cardinalities, participations and other relevant elements. (45 minutes)</p><p>2. Produce the relational schemas based on your ERD. (30 minutes)</p>`;
+<h3>Your tasks</h3><p>1. Construct an ERD (Chen notation) with entities, attributes, keys, relationships, cardinalities, participations and other relevant elements.</p><p>2. Produce the relational schemas based on your ERD.</p><p><b>You have 45 minutes in total for both tasks</b>, counted from when you start Mission 1. When time runs out, your work is submitted automatically.</p>`;
 
 /* ---------- Story scenes (animated SVG) ---------- */
 const PERSON = (x, y, c, cls = '', d = 0) => `<g class="${cls}" style="animation-delay:${d}s"><g transform="translate(${x} ${y})"><circle cy="-34" r="13" fill="#FFE0C8"/><path d="M-18 8c0-20 8-28 18-28s18 8 18 28z" fill="${c}"/><circle cx="-4" cy="-35" r="1.8" fill="#4A3550"/><circle cx="4" cy="-35" r="1.8" fill="#4A3550"/><path d="M-4 -29q4 3 8 0" stroke="#4A3550" stroke-width="1.6" fill="none"/></g></g>`;
@@ -552,6 +552,8 @@ $('#sc-next').onclick = () => {
   if (U.scene < SCENES.length - 1) { U.scene++; renderScene(); return; }
   if (U.storyMode !== 'lab') { show('home'); return; }
   S.phase = 'm1'; S.t1Start = Date.now(); save(); goFullscreen(); enterPhase();
+  // Use the start time recorded on the server, so a refresh or another computer cannot reset the clock.
+  api('apiStart', S.student.matric).then(r => { if (r && r.ok) { S.t1Start = r.startedAt - (r.now - Date.now()); save(); startTimer(); } }).catch(() => {});
 };
 $('#open-drawer').onclick = () => $('#drawer').classList.add('on');
 $('#close-drawer').onclick = () => $('#drawer').classList.remove('on');
@@ -651,9 +653,9 @@ let timerI;
 function startTimer() {
   clearInterval(timerI);
   const tick = () => {
-    const mins = S.phase === 'm1' ? S.cfg.erdMinutes : S.cfg.schemaMinutes;
-    const start = S.phase === 'm1' ? S.t1Start : S.t2Start;
-    if (!mins) { $('#timer').style.display = 'none'; return; }
+    const mins = S.cfg.totalMinutes;
+    const start = S.t1Start;
+    if (!mins || !start) { $('#timer').style.display = 'none'; return; }
     $('#timer').style.display = 'flex';
     const total = mins * 60000, left = Math.max(0, total - (Date.now() - start));
     const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
@@ -661,10 +663,13 @@ function startTimer() {
     $('#tring').style.strokeDashoffset = 106.8 * (1 - left / total);
     $('#tring').style.stroke = left < 300000 ? '#E5536F' : left < 600000 ? '#FFB27A' : '#F6A6C1';
     $('#timer').classList.toggle('warn', left < 300000);
-    if (left === 0) {
+    if (left === 0 && inMission()) {
       clearInterval(timerI);
-      if (S.phase === 'm1') { toast("Time's up for the ERD! Moving on to Mission 2."); closeModal(); askExplain(0, goMission2, true); }
-      else if (S.phase === 'm2') { toast("Time's up! Submitting your work now."); closeModal(); if (S.ig && S.ig.explain.length < 2) S.ig.explain.push({ q: '(time ran out before the question)', a: '', timeout: true }); doSubmit(); }
+      toast("Time's up! Submitting your work now."); closeModal();
+      if (S.phase === 'm1') S.t1End = Date.now();
+      if (!S.ig) S.ig = newIG();
+      while (S.ig.explain.length < 2) S.ig.explain.push({ q: '(time ran out before the question)', a: '', timeout: true });
+      doSubmit();
     }
   };
   tick(); timerI = setInterval(tick, 1000);
