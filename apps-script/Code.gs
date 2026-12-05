@@ -6,8 +6,11 @@
 var SHEET_SUBMISSIONS = 'Submissions';
 var SHEET_SETTINGS = 'Settings';
 var SHEET_DASHBOARD = 'Dashboard';
+var SHEET_LECTURERS = 'Lecturers';
+// Rows added to a new Lecturers tab (Name, PIN, Sections). PINs are typed in the sheet only.
+var DEFAULT_LECTURERS = [];
 
-var OLD_SETTINGS = ['ERD_MINUTES', 'SCHEMA_MINUTES'];
+var OLD_SETTINGS = ['ERD_MINUTES', 'SCHEMA_MINUTES', 'LECTURER_BY_SECTION'];
 var DEFAULT_SETTINGS = [
   ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
@@ -15,8 +18,8 @@ var DEFAULT_SETTINGS = [
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
   ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
   ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Put 0 to turn it off.'],
-  ['LECTURER_BY_SECTION', '', 'Lecturer name on the PDF report cover for each Section. Format: Sec 1, Sec 2 = Name; Sec 3 = Name'],
-  ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
+  ['LECTURER_SEE_ALL', false, 'Tick to let every lecturer see all Sections. Untick: each lecturer sees only the Sections listed for them in the Lecturers tab.'],
+  ['LECTURER_PIN', '1234', 'Main (admin) PIN: opens the dashboard for ALL Sections. Each lecturer has their own PIN in the Lecturers tab. Please change it.']
 ];
 
 // These are filled in by init_() once AnswerKey.gs is loaded.
@@ -204,43 +207,60 @@ function apiLeaderboard() {
 }
 
 function apiDashboard(pin, section) {
-  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
-  var rows = allRows_(), sections = {};
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  var rows = allRows_().filter(function (r) { return canSee_(who, r[3]); }), sections = {};
   rows.forEach(function (r) { if (r[3]) sections[r[3]] = 1; });
   if (section) rows = rows.filter(function (r) { return String(r[3]) === String(section); });
   var d = dashboardData_(rows);
   d.sections = Object.keys(sections).sort();
   d.section = section || '';
-  return { ok: true, data: d, settings: settings_() };
+  d.who = who.name; d.allowed = who.all ? null : who.sections;
+  return { ok: true, data: d, settings: publicSettings_() };
 }
 
 // Lecturer only: one student's drawn ERD and schema, marked against the model (any time, not tied to RELEASE_ANSWERS)
 function apiStudentWork(pin, matric) {
   init_();
-  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
   var hit = findRow_(normMatric_(matric));
-  if (!hit) return { ok: false, msg: 'No submission found for this matric number.' };
+  if (!hit || !canSee_(who, hit.row[3])) return { ok: false, msg: 'No submission found for this matric number.' };
   var data = JSON.parse(hit.row[HEADERS.length - 1]);
   var g = gradeAnswer_(data, ANSWER_KEY);
   return { ok: true, student: data.student, result: summary_(g), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
 }
 
-// Lecturer name for a Section, from the LECTURER_BY_SECTION setting ("Sec 1, Sec 2 = Name; Sec 4 = Name")
-function lecturerFor_(sec) {
-  var want = String(sec || '').replace(/\s+/g, '').toLowerCase(), out = '';
-  String(settings_().LECTURER_BY_SECTION || '').split(';').forEach(function (part) {
-    var i = part.indexOf('='); if (i < 0) return;
-    var name = part.slice(i + 1).trim();
-    part.slice(0, i).split(',').forEach(function (s) { if (!out && s.replace(/\s+/g, '').toLowerCase() === want) out = name; });
+// Which lecturer a PIN belongs to: the main LECTURER_PIN sees everything; PINs in the Lecturers tab see their Sections
+function lect_(pin) {
+  init_();
+  pin = String(pin || '').trim(); if (!pin) return null;
+  var s = settings_();
+  if (pin === String(s.LECTURER_PIN).trim()) return { name: 'Admin', all: true, sections: [] };
+  var hit = null;
+  lecturers_().forEach(function (l) { if (!hit && l.pin && l.pin === pin) hit = l; });
+  if (!hit) return null;
+  return { name: hit.name, all: s.LECTURER_SEE_ALL === true, sections: hit.sections };
+}
+function lecturers_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_LECTURERS); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().filter(function (r) { return r[0]; }).map(function (r) {
+    return { name: String(r[0]).trim(), pin: String(r[1]).trim(), sections: String(r[2]).split(',').map(function (x) { return x.trim(); }).filter(String) };
   });
-  return out;
+}
+function secKey_(x) { return String(x || '').replace(/\s+/g, '').toLowerCase(); }
+function canSee_(who, sec) { return who.all || who.sections.some(function (x) { return secKey_(x) === secKey_(sec); }); }
+function publicSettings_() { var s = settings_(); delete s.LECTURER_PIN; return s; }
+
+// Lecturer name for a Section, from the Lecturers tab ("Sec 1, Sec 2 = Name; Sec 4 = Name")
+function lecturerFor_(sec) {
+  var hit = ''; lecturers_().forEach(function (l) { if (!hit && l.sections.some(function (x) { return secKey_(x) === secKey_(sec); })) hit = l.name; });
+  return hit;
 }
 
 // Lecturer only: everything needed to build the PDF lab reports (all students, or one section, or one matric)
 function apiReports(pin, section, matric) {
   init_();
-  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
-  var rows = allRows_();
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  var rows = allRows_().filter(function (r) { return canSee_(who, r[3]); });
   if (section) rows = rows.filter(function (r) { return String(r[3]) === String(section); });
   if (matric) rows = rows.filter(function (r) { return normMatric_(r[2]) === normMatric_(matric); });
   var out = rows.map(function (r) {
@@ -255,10 +275,10 @@ function apiReports(pin, section, matric) {
 }
 
 function apiSetSetting(pin, name, value) {
-  if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
   if (['LAB_OPEN', 'RELEASE_ANSWERS', 'SHOW_LEADERBOARD'].indexOf(name) < 0) return { ok: false };
   setSetting_(name, !!value);
-  return { ok: true, settings: settings_() };
+  return { ok: true, settings: publicSettings_() };
 }
 
 /* =============================================================
@@ -288,6 +308,14 @@ function setup_() {
     set.appendRow(d);
     if (typeof d[1] === 'boolean') set.getRange(set.getLastRow(), 2).insertCheckboxes().setValue(d[1]);
   });
+  var lec = ss.getSheetByName(SHEET_LECTURERS);
+  if (!lec) {
+    lec = ss.insertSheet(SHEET_LECTURERS);
+    lec.getRange(1, 1, 1, 3).setValues([['Lecturer name', 'PIN (type it here)', 'Sections (comma separated)']]).setFontWeight('bold').setBackground('#EDE7F6');
+    lec.setColumnWidth(1, 220); lec.setColumnWidth(2, 160); lec.setColumnWidth(3, 260); lec.setFrozenRows(1);
+    if (DEFAULT_LECTURERS.length) lec.getRange(2, 1, DEFAULT_LECTURERS.length, 3).setValues(DEFAULT_LECTURERS);
+    lec.getRange(2, 2, 50, 1).setNumberFormat('@');
+  }
 }
 
 function sheet_(name) { setup_(); return SpreadsheetApp.getActive().getSheetByName(name); }

@@ -6,6 +6,10 @@ In Apps Script you need **Code.gs** and **AnswerKey.gs**. An `Index` HTML file t
 
 **If the Web app URL ever changes** (for example you make a new deployment instead of a new version), put the new URL in `API_URL` near the top of the script in `index.html` on GitHub.
 
+## Lecturers and PINs
+
+In the Google Sheet, click **🧁 Lab 8 → Set up / repair the tabs** once and a **Lecturers** tab appears with three columns: *Lecturer name*, *PIN*, *Sections* (for example `Sec 1, Sec 2, Sec 3`). Type each lecturer's PIN in column B yourself. The PINs stay in your Google Sheet only: they are never in the web page or on GitHub. A lecturer who signs in with their PIN sees only their Sections (unless LECTURER_SEE_ALL is ticked), and their name goes on the PDF report cover for those Sections. The main `LECTURER_PIN` in Settings still opens every Section (admin).
+
 ## 1. Create the Google Sheet
 1. Go to sheets.google.com and create a blank sheet. Name it, for example, *Lab 8 Submissions*.
 2. Click **Extensions → Apps Script**. A new tab opens with a file called `Code.gs`.
@@ -33,7 +37,7 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 | SHOW_LEADERBOARD | Tick to show the class top 10 to students. |
 | TOTAL_MINUTES | Total time for the whole lab, ERD and schema together (45). The clock starts when a student starts Mission 1 and is recorded on the server, so refreshing or changing computer does not reset it. At 0 the work is submitted automatically. Put 0 for no timer. |
 | FK_JUSTIFY | How many foreign keys each student must justify (in their own words) before they can submit Mission 2. Default 2. Put 0 to turn it off. |
-| LECTURER_BY_SECTION | Lecturer name printed on the PDF report cover for each Section, e.g. `Sec 1, Sec 2, Sec 3 = Name A; Sec 4, Sec 5, Sec 6 = Name B`. A Section not listed uses the name typed in **Report details**. |
+| LECTURER_SEE_ALL | Untick (default): each lecturer sees only their own Sections. Tick: every lecturer sees all Sections. |
 | LECTURER_PIN | PIN for the lecturer dashboard on the web page. **Change it from 1234.** |
 
 You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
