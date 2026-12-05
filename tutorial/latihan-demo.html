@@ -407,13 +407,13 @@ var SHEET_SUBMISSIONS = 'Submissions';
 var SHEET_SETTINGS = 'Settings';
 var SHEET_DASHBOARD = 'Dashboard';
 
+var OLD_SETTINGS = ['ERD_MINUTES', 'SCHEMA_MINUTES'];
 var DEFAULT_SETTINGS = [
   ['LAB_OPEN', true, 'Tick to let students start and submit. Untick to close the lab.'],
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
-  ['ERD_MINUTES', 45, 'Time for Mission 1 (ERD). Put 0 for no timer.'],
-  ['SCHEMA_MINUTES', 30, 'Time for Mission 2 (schema). Put 0 for no timer.'],
+  ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
   ['LECTURER_PIN', '1234', 'PIN to open the lecturer dashboard on the web page. Please change it.']
 ];
 
@@ -446,13 +446,44 @@ function maxMarks_(KEY) {
 /* =============================================================
  *  WEB APP
  * ============================================================= */
-function doGet() {
+// The student page is hosted on GitHub Pages and talks to this script as a JSON API.
+// Opening the /exec link directly still shows the page if an "Index" HTML file exists here.
+var API_FUNCTIONS = {
+  apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
+  apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiSetSetting: apiSetSetting
+};
+
+function doGet(e) {
   init_();
   setup_();
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('My Bakery ERD Lab')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  if (e && e.parameter && e.parameter.fn) return runApi_(e.parameter.fn, JSON.parse(e.parameter.args || '[]'));
+  try {
+    return HtmlService.createHtmlOutputFromFile('Index')
+      .setTitle('My Bakery ERD Lab')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  } catch (err) {
+    return json_({ ok: true, msg: 'My Bakery ERD Lab API is running. Students use the GitHub Pages link.' });
+  }
+}
+
+function doPost(e) {
+  init_();
+  setup_();
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ error: 'Bad request' }); }
+  return runApi_(body.fn, body.args || []);
+}
+
+function runApi_(fn, args) {
+  var f = API_FUNCTIONS[fn];
+  if (!f) return json_({ error: 'Unknown function: ' + fn });
+  try { return json_({ data: f.apply(null, args) }); }
+  catch (err) { return json_({ error: String(err && err.message || err) }); }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function onOpen() {
@@ -495,7 +526,7 @@ function apiConfig() {
   var s = settings_();
   return {
     labOpen: s.LAB_OPEN, release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
-    erdMinutes: Number(s.ERD_MINUTES) || 0, schemaMinutes: Number(s.SCHEMA_MINUTES) || 0,
+    totalMinutes: Number(s.TOTAL_MINUTES) || 0, now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
@@ -506,6 +537,21 @@ function apiCheckMatric(matric) {
   if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
   if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
   return { ok: true };
+}
+
+// Records when a student first starts Mission 1, so the timer cannot be reset by
+// refreshing, clearing the browser or moving to another computer.
+function apiStart(matric) {
+  matric = normMatric_(matric);
+  if (!matric) return { ok: false };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
+    var t = Number(props.getProperty(k));
+    if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
+    return { ok: true, startedAt: t, now: Date.now() };
+  } finally { lock.releaseLock(); }
 }
 
 function apiSubmit(payload) {
@@ -519,6 +565,8 @@ function apiSubmit(payload) {
     var matric = normMatric_(st.matric);
     if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
     if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    var started = Number(PropertiesService.getScriptProperties().getProperty('start_' + matric));
+    if (started) payload.timeUsed = Math.round((Date.now() - started) / 1000);
     var g = gradeAnswer_(payload, ANSWER_KEY);
     var ig = computeIntegrity_(payload.integrity || {}, Math.round(g.total / MAXES.total * 100), payload.timeUsed || 0);
     var json = JSON.stringify({ student: st, erd: payload.erd, schema: payload.schema, timeUsed: payload.timeUsed, integrity: payload.integrity || {} });
@@ -553,9 +601,15 @@ function apiLeaderboard() {
   return { ok: true, rows: rows.slice(0, Number(s.LEADERBOARD_SIZE) || 10) };
 }
 
-function apiDashboard(pin) {
+function apiDashboard(pin, section) {
   if (String(pin).trim() !== String(settings_().LECTURER_PIN).trim()) return { ok: false, msg: 'Wrong PIN.' };
-  return { ok: true, data: dashboardData_(allRows_()), settings: settings_() };
+  var rows = allRows_(), sections = {};
+  rows.forEach(function (r) { if (r[3]) sections[r[3]] = 1; });
+  if (section) rows = rows.filter(function (r) { return String(r[3]) === String(section); });
+  var d = dashboardData_(rows);
+  d.sections = Object.keys(sections).sort();
+  d.section = section || '';
+  return { ok: true, data: d, settings: settings_() };
 }
 
 function apiSetSetting(pin, name, value) {
@@ -585,6 +639,7 @@ function setup_() {
     set.getRange(1, 1, 1, 3).setValues([['Setting', 'Value', 'What it does']]).setFontWeight('bold').setBackground('#E0F2F1');
     set.setColumnWidth(1, 170); set.setColumnWidth(3, 460);
   }
+  for (var i = set.getLastRow(); i >= 2; i--) if (OLD_SETTINGS.indexOf(set.getRange(i, 1).getValue()) >= 0) set.deleteRow(i);
   var have = set.getRange(1, 1, Math.max(1, set.getLastRow()), 1).getValues().map(function (r) { return r[0]; });
   DEFAULT_SETTINGS.forEach(function (d) {
     if (have.indexOf(d[0]) >= 0) return;
@@ -647,7 +702,14 @@ function dashboardData_(rows) {
   });
   d.mistakes = Object.keys(count).map(function (k) { return { text: k, n: count[k], pct: Math.round(count[k] / rows.length * 100) }; })
     .sort(function (a, b) { return b.n - a.n; }).slice(0, 12);
-  d.students = rows.map(function (r) { return { name: r[1], matric: r[2], cls: r[3], total: Number(r[6]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') }; });
+  d.students = rows.map(function (r) {
+    var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
+    return { name: r[1], matric: r[2], cls: r[3], erd: Number(r[4]), schema: Number(r[5]), total: Number(r[6]),
+      cats: CATS.map(function (c, i) { return Number(r[7 + i]) || 0; }), submitted: ts,
+      time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
+  });
+  d.erdMax = MAXES.erd; d.schemaMax = MAXES.schema;
+  d.catMax = CATS.map(function (c) { return MAXES.cats[c[0]]; });
   d.integrity = { Green: 0, Yellow: 0, Red: 0 };
   d.students.forEach(function (x) { if (d.integrity[x.integ] != null) d.integrity[x.integ]++; });
   return d;
@@ -957,6 +1019,9 @@ function summary_(g) {
 
 if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_, modelAnswer_: modelAnswer_, summary_: summary_, dashboardData_: dashboardData_, computeIntegrity_: computeIntegrity_, maxMarks_: maxMarks_, init_: init_ };
 
+
+if (typeof module !== 'undefined') module.exports = {};
+
 /* ===== DEMO ONLY: pretend Google Sheet stored in this browser ===== */
 (function(){
   init_();
@@ -964,7 +1029,7 @@ if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_
   function db(){ try{ return JSON.parse(localStorage.getItem(KEYLS)) || null; }catch(e){ return null; } }
   function put(d){ try{ localStorage.setItem(KEYLS, JSON.stringify(d)); }catch(e){} MEM=d; }
   var MEM=null;
-  function get(){ var d=MEM||db(); if(!d){ d={settings:{LAB_OPEN:true,RELEASE_ANSWERS:false,SHOW_LEADERBOARD:true,LEADERBOARD_SIZE:10,ERD_MINUTES:45,SCHEMA_MINUTES:30,LECTURER_PIN:'1234'},rows:seed()}; put(d);} MEM=d; return d; }
+  function get(){ var d=MEM||db(); if(!d){ d={settings:{LAB_OPEN:true,RELEASE_ANSWERS:false,SHOW_LEADERBOARD:true,LEADERBOARD_SIZE:10,TOTAL_MINUTES:45,LECTURER_PIN:'1234'},rows:seed()}; put(d);} MEM=d; return d; }
   function perfect(){
     var m=modelAnswer_(ANSWER_KEY);
     var tables=ANSWER_KEY.schema.map(function(t,i){return {id:'t'+i,name:t.name,cols:t.cols.map(function(c){return {name:c,pk:t.pk.indexOf(c)>=0,fk:t.fk.indexOf(c)>=0};})};});
@@ -988,7 +1053,7 @@ if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_
       return row(st,g,{student:st,erd:a.erd,schema:a.schema,timeUsed:time,integrity:sampleIG(i)},time);
     });
   }
-  function row(st,g,data,time){ var ig=computeIntegrity_(data.integrity||{},Math.round(g.total/g.max*100),time); return [0,st.name,st.matric,st.cls,g.erd,g.schema,g.total].concat(CATS.map(function(c){return g.cats[c[0]].score;})).concat([Math.round(time/6)/10,ig.level,ig.flags.join('; '),explainText_(data.integrity),JSON.stringify(data)]); }
+  function row(st,g,data,time){ var ig=computeIntegrity_(data.integrity||{},Math.round(g.total/g.max*100),time); return [new Date(Date.now()-86400000+Math.random()*3600000).toISOString().slice(0,16).replace('T',' '),st.name,st.matric,st.cls,g.erd,g.schema,g.total].concat(CATS.map(function(c){return g.cats[c[0]].score;})).concat([Math.round(time/6)/10,ig.level,ig.flags.join('; '),explainText_(data.integrity),JSON.stringify(data)]); }
   var SAMPLE_EX=[{q:'Pick one relationship in your ERD. Explain in your own words why you chose its cardinality.',a:'Lecturer teaches course is 1 to M because one lecturer can teach many courses but each course has only one lecturer.',cps:3.1},{q:'Explain how you turned one M:N relationship from your ERD into tables.',a:'For student and course I made a new table ENROLMENT with both keys as the primary key, and both also refer to their own tables.',cps:3.4}];
   function sampleIG(i){
     var base={webdriver:false,untrusted:0,blur:1,hiddenSec:10,fsExit:0,paste:0,copy:0,ctx:0,moves:2400,actions:180,mouseActions:180,noMoveActions:6,drags:60,teleDrags:2,clickN:170,clickCV:0.9,reloads:0,explain:SAMPLE_EX};
@@ -998,12 +1063,13 @@ if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_
   }
   function find(m){ m=normMatric_(m); var r=get().rows; for(var i=0;i<r.length;i++) if(normMatric_(r[i][2])===m) return {row:r[i]}; return null; }
   window.MOCK_API={
-    apiConfig:function(){ var s=get().settings; return {labOpen:s.LAB_OPEN,release:s.RELEASE_ANSWERS,leaderboard:s.SHOW_LEADERBOARD,erdMinutes:s.ERD_MINUTES,schemaMinutes:s.SCHEMA_MINUTES,max:MAXES,cats:CATS}; },
+    apiConfig:function(){ var s=get().settings; return {labOpen:s.LAB_OPEN,release:s.RELEASE_ANSWERS,leaderboard:s.SHOW_LEADERBOARD,totalMinutes:s.TOTAL_MINUTES,now:Date.now(),max:MAXES,cats:CATS}; },
     apiCheckMatric:function(m){ m=normMatric_(m); if(!get().settings.LAB_OPEN) return {ok:false,msg:'The lab is closed right now.'}; if(find(m)) return {ok:false,already:true,msg:'This matric number has already submitted. Use "Check my result" instead.'}; return {ok:true}; },
     apiSubmit:function(p){ var d=get(); if(find(p.student.matric)) return {ok:false,already:true,msg:'This matric number has already submitted.'}; var g=gradeAnswer_(p,ANSWER_KEY); p.student.matric=normMatric_(p.student.matric); d.rows.push(row(p.student,g,{student:p.student,erd:p.erd,schema:p.schema,timeUsed:p.timeUsed,integrity:p.integrity||{}},p.timeUsed||0)); put(d); return {ok:true,result:summary_(g),release:d.settings.RELEASE_ANSWERS}; },
     apiResult:function(m,n){ var h=find(m); if(!h) return {ok:false,msg:'No submission found for this matric number.'}; var data=JSON.parse(h.row[h.row.length-1]); if(normName_(data.student.name)!==normName_(n)) return {ok:false,msg:'The name does not match this matric number.'}; var g=gradeAnswer_(data,ANSWER_KEY), rel=get().settings.RELEASE_ANSWERS; var o={ok:true,student:data.student,result:summary_(g),release:rel}; if(rel) o.review={detail:g.detail,erd:data.erd,schema:data.schema,model:modelAnswer_(ANSWER_KEY)}; return o; },
     apiLeaderboard:function(){ var d=get(); if(!d.settings.SHOW_LEADERBOARD) return {ok:false}; var rows=d.rows.map(function(r){return {name:r[1],cls:r[3],total:r[6],time:r[7+CATS.length]};}); rows.sort(function(a,b){return b.total-a.total||a.time-b.time;}); return {ok:true,rows:rows.slice(0,10)}; },
-    apiDashboard:function(pin){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; return {ok:true,data:dashboardData_(d.rows),settings:d.settings}; },
+    apiDashboard:function(pin,sec){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN. In this demo the PIN is 1234.'}; var secs={}; d.rows.forEach(function(r){ if(r[3]) secs[r[3]]=1; }); var rows=sec?d.rows.filter(function(r){return String(r[3])===String(sec);}):d.rows; var x=dashboardData_(rows); x.sections=Object.keys(secs).sort(); x.section=sec||''; return {ok:true,data:x,settings:d.settings}; },
+    apiStart:function(m){ var d=get(); d.starts=d.starts||{}; var k=normMatric_(m); if(!d.starts[k]){ d.starts[k]=Date.now(); put(d);} return {ok:true,startedAt:d.starts[k],now:Date.now()}; },
     apiSetSetting:function(pin,k,v){ var d=get(); if(String(pin)!==String(d.settings.LECTURER_PIN)) return {ok:false,msg:'Wrong PIN.'}; d.settings[k]=!!v; put(d); return {ok:true,settings:d.settings}; },
     _perfect:perfect, _reset:function(){ try{localStorage.removeItem(KEYLS);}catch(e){} MEM=null; }
   };
@@ -1038,10 +1104,15 @@ document.addEventListener('DOMContentLoaded',function(){
 /* ================================================================
    CONNECTION TO GOOGLE APPS SCRIPT
    ================================================================ */
+// Web app link from Apps Script (Deploy > Manage deployments). Change it here if it ever changes.
+const API_URL = 'https://script.google.com/macros/s/AKfycbzHuyxOldT9C0YzNUiHeoCb5deATV7n5SyF-VxGH-wI0oCG5ScDtpXX-T_pnIYOAnwtjw/exec';
 const api = (fn, ...args) => new Promise((res, rej) => {
   if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args);
   else if (window.MOCK_API) setTimeout(() => { try { res(window.MOCK_API[fn](...args)); } catch (e) { rej(e); } }, 350);
-  else rej(new Error('This page must be opened from the Google Apps Script web app link.'));
+  else fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+    .then(r => { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
+    .then(j => { if (j.error) throw new Error(j.error); res(j.data); })
+    .catch(e => rej(new Error('Cannot reach the lab server. Check your internet and try again. (' + e.message + ')')));
 });
 
 /* ================================================================
@@ -1292,9 +1363,9 @@ let timerI;
 function startTimer() {
   clearInterval(timerI);
   const tick = () => {
-    const mins = S.phase === 'm1' ? S.cfg.erdMinutes : S.cfg.schemaMinutes;
-    const start = S.phase === 'm1' ? S.t1Start : S.t2Start;
-    if (!mins) { $('#timer').style.display = 'none'; return; }
+    const mins = S.cfg.totalMinutes;
+    const start = S.t1Start;
+    if (!mins || !start) { $('#timer').style.display = 'none'; return; }
     $('#timer').style.display = 'flex';
     const total = mins * 60000, left = Math.max(0, total - (Date.now() - start));
     const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
@@ -1302,10 +1373,13 @@ function startTimer() {
     $('#tring').style.strokeDashoffset = 106.8 * (1 - left / total);
     $('#tring').style.stroke = left < 300000 ? '#E5536F' : left < 600000 ? '#FFB27A' : '#F6A6C1';
     $('#timer').classList.toggle('warn', left < 300000);
-    if (left === 0) {
+    if (left === 0 && inMission()) {
       clearInterval(timerI);
-      if (S.phase === 'm1') { toast("Time's up for the ERD! Moving on to Mission 2."); closeModal(); askExplain(0, goMission2, true); }
-      else if (S.phase === 'm2') { toast("Time's up! Submitting your work now."); closeModal(); if (S.ig && S.ig.explain.length < 2) S.ig.explain.push({ q: '(time ran out before the question)', a: '', timeout: true }); doSubmit(); }
+      toast("Time's up! Submitting your work now."); closeModal();
+      if (S.phase === 'm1') S.t1End = Date.now();
+      if (!S.ig) S.ig = newIG();
+      while (S.ig.explain.length < 2) S.ig.explain.push({ q: '(time ran out before the question)', a: '', timeout: true });
+      doSubmit();
     }
   };
   tick(); timerI = setInterval(tick, 1000);
@@ -1833,10 +1907,35 @@ function fmtModel(s) { return esc(s).replace(/_([A-Za-z]+)_/g, '<u>$1</u>'); }
    LECTURER DASHBOARD
    ================================================================ */
 $('#f-pin').addEventListener('submit', async e => { e.preventDefault(); U.dashPin = $('#pin').value; loadDash(); });
+/* Excel export of the submissions shown (all sections or the chosen one) */
+function loadSheetJS() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.appendChild(sc); });
+}
+async function downloadExcel(d) {
+  const head = ['Name', 'Matric No', 'Section', `ERD (${d.erdMax})`, `Schema (${d.schemaMax})`, `Total (${d.max})`]
+    .concat(d.cats.map((c, i) => `${c.label} (${(d.catMax || [])[i]})`))
+    .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'Submitted at']);
+  const rows = d.students.slice().sort((a, b) => String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)))
+    .map(x => [x.name, String(x.matric), x.cls, x.erd, x.schema, x.total].concat(x.cats || []).concat([x.time, x.integ, x.flags, x.expl, x.submitted]));
+  const base = 'Lab8-' + (d.section ? d.section.replace(/\s+/g, '') : 'AllSections') + '-' + new Date().toISOString().slice(0, 10);
+  try {
+    const X = await loadSheetJS();
+    const ws = X.utils.aoa_to_sheet([head].concat(rows));
+    ws['!cols'] = head.map((h, i) => ({ wch: i === 0 ? 28 : i >= head.length - 3 ? 50 : Math.max(10, Math.min(24, h.length + 2)) }));
+    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, d.section ? d.section.slice(0, 31) : 'All sections');
+    X.writeFile(wb, base + '.xlsx');
+  } catch (e) {
+    const csv = [head].concat(rows).map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = base + '.csv'; a.click();
+    toast('Excel library could not load, so a CSV file (opens in Excel) was downloaded.');
+  }
+}
 async function loadDash() {
   $('#pin-err').textContent = 'Opening...';
   try {
-    const r = await api('apiDashboard', U.dashPin);
+    const r = await api('apiDashboard', U.dashPin, U.dashSec || '');
     if (!r.ok) { $('#pin-err').textContent = r.msg; return; }
     $('#pin-err').textContent = ''; $('#dash-login').style.display = 'none'; $('#dash-body').style.display = 'block';
     renderDash(r.data, r.settings);
@@ -1845,7 +1944,7 @@ async function loadDash() {
 function renderDash(d, s) {
   const weak = d.cats.slice().sort((a, b) => a.pct - b.pct);
   const maxBin = Math.max(1, ...d.bins);
-  $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `Class average ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px"><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
+  $('#dash-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h1 style="font-size:36px">${d.count ? `${d.section ? esc(d.section) + ' average' : 'Class average'} ${d.avg} / ${d.max}` : 'No submissions yet'}</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="d-sec" style="margin:0;font-weight:800">Section</label><select id="d-sec" class="inp" style="width:auto;margin:0">${['', ...new Set(['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6', ...(d.sections || [])])].map(v => `<option value="${esc(v)}" ${v === (d.section || '') ? 'selected' : ''}>${v ? esc(v) : 'All sections'}</option>`).join('')}</select><button class="btn mint small" id="d-xls">⬇ Download Excel</button><button class="btn lav small" id="d-ref">Refresh</button><button class="btn ghost small" data-go="home">Home</button></div></div>
     <div class="stats" style="margin-top:16px"><div class="stat"><span class="muted">Submissions</span><b>${d.count}</b></div><div class="stat"><span class="muted">Average</span><b>${d.avg}</b></div><div class="stat"><span class="muted">Highest</span><b>${d.high}</b></div><div class="stat"><span class="muted">Lowest</span><b>${d.low}</b></div></div>
     <div class="dgrid">
       <div class="card"><h3>Weakest topics first</h3><p class="muted" style="font-size:13px;margin:4px 0 8px">Class average mark for each topic, as % of its marks. Use the top rows in your discussion session.</p>
@@ -1863,6 +1962,8 @@ function renderDash(d, s) {
         <h3 style="margin-top:16px">All submissions</h3><div style="max-height:320px;overflow:auto"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Mark</th><th>Min</th><th>Integrity</th></tr></thead><tbody>${d.students.map((x, i) => [x, i]).sort((a, b) => b[0].total - a[0].total).map(([x, i]) => `<tr class="click" data-st="${i}"><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td class="n">${x.total}</td><td class="n">${x.time}</td><td>${x.integ ? `<span class="idot ${esc(x.integ)}"></span>${esc(x.integ)}` : ''}</td></tr>`).join('')}</tbody></table></div></div>
     </div>`;
   $('#d-ref').onclick = loadDash;
+  $('#d-sec').onchange = e => { U.dashSec = e.target.value; loadDash(); };
+  $('#d-xls').onclick = () => downloadExcel(d);
   $('#dash-body').querySelectorAll('[data-st]').forEach(tr => tr.onclick = () => {
     const x = d.students[+tr.dataset.st];
     modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2>${esc(x.name)}</h2><button class="btn ghost small" id="st-close">Close</button></div>
