@@ -375,7 +375,9 @@ var ANSWER_KEY = {
     cardinality:   { label: 'Cardinality of relationships',               perItem: 0.5, group: 'erd' },
     optional:      { label: 'Optional participation (circles)',           perItem: 0.1, group: 'erd' },
     schemaCols:    { label: 'Schema tables: correct columns',             perItem: 0.5, group: 'schema' },
-    schemaKeys:    { label: 'Schema tables: correct PK and FK',           perItem: 0.5, group: 'schema' }
+    schemaKeys:    { label: 'Schema tables: correct PK and FK',           perItem: 0.5, group: 'schema' },
+    justify:       { label: 'Foreign key justifications',                 perItem: 0.5, group: 'schema', count: 2 },
+    explain:       { label: 'Explain-your-choice answers',                perItem: 0.5, group: 'erd', count: 2 }
   },
   strictAttributes: true, penaliseExtras: true, schemaRequireFK: true,
   compositeMN: 'half',
@@ -407,6 +409,7 @@ var ANSWER_KEY = {
     CLASSROOM: 'Classrooms are not described in the scenario.',
     SEMESTER:  'Semesters are not described in the scenario.'
   },
+  fkRefs: { advisor_id: 'LECTURER' },
   modelLayout: {
     entities: { DEPARTMENT: [260, 260], LECTURER: [860, 260], COURSE: [1460, 640], STUDENT: [860, 900] },
     relationships: { 'DEPARTMENT|LECTURER': [560, 260], 'LECTURER|COURSE': [1160, 450], 'LECTURER|STUDENT': [860, 580], 'STUDENT|COURSE': [1160, 900] }
@@ -466,6 +469,8 @@ function maxMarks_(KEY) {
     mnK.forEach(function (k) { q.attributes += parentKeys_(KEY, k).length; });
     q.schemaCols = q.schemaKeys = KEY.schema.length;
   }
+  if (KEY.marking.justify) q.justify = KEY.marking.justify.count || 2;
+  if (KEY.marking.explain) q.explain = KEY.marking.explain.count || 2;
   var out = { qty: q, cats: {}, erd: 0, schema: 0, total: 0 };
   Object.keys(KEY.marking).forEach(function (id) {
     var m = KEY.marking[id], v = round2_((q[id] || 0) * m.perItem);
@@ -559,7 +564,7 @@ function apiConfig() {
   var s = settings_();
   return {
     labOpen: s.LAB_OPEN, openSections: s.LAB_OPEN ? openSections_() : [], release: s.RELEASE_ANSWERS, leaderboard: s.SHOW_LEADERBOARD,
-    totalMinutes: Number(s.TOTAL_MINUTES) || 0, fkJustify: s.FK_JUSTIFY === '' || s.FK_JUSTIFY == null ? 2 : Number(s.FK_JUSTIFY) || 0, now: Date.now(),
+    totalMinutes: Number(s.TOTAL_MINUTES) || 0, fkJustify: Math.max((ANSWER_KEY.marking.justify || {}).count || 0, s.FK_JUSTIFY === '' || s.FK_JUSTIFY == null ? 2 : Number(s.FK_JUSTIFY) || 0), now: Date.now(),
     max: MAXES, cats: CATS
   };
 }
@@ -1163,6 +1168,30 @@ function gradeAnswer_(ans, KEY) {
   detail.tables = bestS.detail; detail.missingTables = bestS.missing; detail.modelSchema = bestS.model;
   mistakes = mistakes.concat(bestS.mistakes);
 
+  /* ---- Foreign key justifications (auto-marked) ---- */
+  if (KEY.marking.justify) {
+    var jNeed = KEY.marking.justify.count || 2, jGood = 0, jSeen = {};
+    detail.fkJustify = (sch.fkWhy || []).slice(0, jNeed).map(function (j, i) {
+      var r = fkJustifyCheck_(j, sch.tables || [], bestS.detail, KEY);
+      if (r.ok && !jSeen[lc_(j.fk)]) { jGood++; jSeen[lc_(j.fk)] = 1; }
+      else if (r.ok) { r.ok = false; r.why = 'The same foreign key was justified twice.'; }
+      if (!r.ok) mistakes.push('FK justification ' + (i + 1) + ' (' + (j.fk || 'none') + '): ' + r.why);
+      return r;
+    });
+    raw.justify = jGood;
+  }
+
+  /* ---- Explain-your-choice answers (auto-marked) ---- */
+  if (KEY.marking.explain) {
+    var eNeed = KEY.marking.explain.count || 2, eGood = 0;
+    detail.explain = (((ans.integrity || {}).explain) || []).slice(0, eNeed).map(function (e, i) {
+      var r = explainCheck_(e, KEY); if (r.ok) eGood++;
+      else mistakes.push('Explanation ' + (i + 1) + ': ' + r.why);
+      return r;
+    });
+    raw.explain = eGood;
+  }
+
   /* ---- Scores ---- */
   var cats = {}, erdT = 0, schT = 0;
   CATS.forEach(function (c) {
@@ -1172,6 +1201,52 @@ function gradeAnswer_(ans, KEY) {
     if (c[2] === 'schema') schT += score; else erdT += score;
   });
   return { cats: cats, erd: round2_(erdT), schema: round2_(schT), total: round2_(erdT + schT), max: MAXES.total, detail: detail, mistakes: uniq_(mistakes) };
+}
+
+/* One FK justification earns its mark when (1) the chosen column is a real FK of the matching model table
+   and (2) the student's sentence names the table it references (e.g. "CUSTOMER" or "customer"). */
+function fkRefTable_(col, KEY) {
+  var refs = KEY.fkRefs || {}; if (refs[lc_(col)]) return refs[lc_(col)];
+  var t = KEY.schema.filter(function (k) { return k.pk.length === 1 && lc_(k.pk[0]) === lc_(col); })[0];
+  return t ? t.name : '';
+}
+function fkJustifyCheck_(j, tables, tdetail, KEY) {
+  var fk = String((j && j.fk) || ''), why = String((j && j.why) || ''), dot = fk.lastIndexOf('.');
+  var out = { fk: fk, ok: false, why: '' };
+  if (dot < 0) { out.why = 'No foreign key was chosen.'; return out; }
+  var tn = fk.slice(0, dot), col = fk.slice(dot + 1);
+  var t = tables.filter(function (x) { return (x.name || '(no name)') === tn && (x.cols || []).some(function (c) { return c.fk && lc_(c.name) === lc_(col); }); })[0];
+  if (!t) { out.why = 'Choose a column that is marked as FK in your tables.'; return out; }
+  var dd = t && tdetail[t.id];
+  var kt = dd && dd.ok ? KEY.schema.filter(function (k) { return k.name === dd.matched; })[0] : null;
+  if (!kt) { out.why = 'The table ' + tn + ' does not match a table in the model answer.'; return out; }
+  if (!inList_(col, kt.fk)) { out.why = col + ' is not a foreign key of ' + kt.name + '.'; return out; }
+  var ref = fkRefTable_(col, KEY); out.ref = ref;
+  var norm = function (s) { return ' ' + String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '; };
+  var text = norm(why), words = text.trim().split(' ').length;
+  if (words < 6) { out.why = 'The explanation is too short.'; return out; }
+  if (ref && text.indexOf(norm(ref)) < 0 && text.replace(/ /g, '').indexOf(ref.toLowerCase().replace(/[^a-z0-9]/g, '')) < 0) { out.why = 'It does not say which table it references (' + ref + ').'; return out; }
+  out.ok = true; return out;
+}
+
+/* An explain-your-choice answer earns its mark when it was typed (not pasted), has at least 10 words,
+   names something from the case study (an entity, table, attribute or relationship) and uses ERD or schema terms. */
+function explainCheck_(e, KEY) {
+  var a = String((e && e.a) || ''), out = { q: (e && e.q) || '', ok: false, why: '' };
+  var norm = function (s) { return ' ' + String(s).toLowerCase().replace(/[^a-z0-9:]+/g, ' ').trim() + ' '; };
+  var text = norm(a), words = text.trim() ? text.trim().split(' ').length : 0;
+  if (e && e.pasted) { out.why = 'The answer was pasted, not typed.'; return out; }
+  if (words < 10) { out.why = 'The answer is too short (at least 10 words).'; return out; }
+  var names = Object.keys(KEY.entities);
+  KEY.schema.forEach(function (t) { names.push(t.name); t.cols.forEach(function (c) { names.push(c); }); });
+  KEY.relationships.forEach(function (k) { names.push(k.name); if (k.composite) names.push(k.composite); });
+  var flat = text.replace(/ /g, '');
+  var onCase = names.some(function (n) { var m = norm(n); return m.trim().length > 2 && (text.indexOf(m) >= 0 || flat.indexOf(m.replace(/ /g, '')) >= 0); });
+  if (!onCase) { out.why = 'It does not name any entity, table or attribute from the case study.'; return out; }
+  var terms = ['one', 'many', '1:m', 'm:n', '1:1', 'cardinality', 'optional', 'mandatory', 'circle', 'participat', 'key', 'unique', 'identif', 'attribute',
+    'multivalued', 'recursive', 'unary', 'composite', 'table', 'column', 'primary', 'foreign', 'pk', 'fk', 'references', 'refer', 'relationship', 'entity'];
+  if (!terms.some(function (w) { return w.length <= 3 ? text.indexOf(' ' + w + ' ') >= 0 : text.indexOf(w) >= 0; })) { out.why = 'It does not explain using ERD or schema ideas (cardinality, keys, tables...).'; return out; }
+  out.ok = true; return out;
 }
 
 function gradeSchema_(studentTables, keyTables, requireFK) {
@@ -1618,7 +1693,7 @@ function askExplain(stage, next, timedOut) {
   const pool = EXPLAIN_Q[stage], q = pool[Math.floor(Math.random() * pool.length)];
   let first = 0, last = 0, keys = 0;
   modal(`<p class="fred" style="color:var(--pinkD);margin:0">${timedOut ? "Time's up for the ERD. One quick question first" : 'One quick question'}</p><h2 style="margin:6px 0 10px">${esc(q)}</h2>
-    <p class="muted" style="font-size:14px">Write 1 to 3 sentences in your own words. Your lecturer reads this, and it is not marked automatically. Pasting is turned off.</p>
+    <p class="muted" style="font-size:14px">Write 1 to 3 sentences in your own words (at least 10 words). This answer is worth 0.5 marks: name the entities or tables you mean and explain your reason. Pasting is turned off.</p>
     <textarea id="ex-a" aria-label="Your explanation"></textarea><p class="err" id="ex-err"></p><button class="btn" id="ex-go">Continue</button>`, c => {
     const ta = c.querySelector('#ex-a');
     ta.addEventListener('keydown', e => { if (!e.isTrusted) return; const n = Date.now(); if (!first) first = n; last = n; keys++; });
@@ -2074,7 +2149,7 @@ function renderFkBox() {
   const list = fkList(), J = fkJ();
   J.forEach(j => { if (j.fk && list.indexOf(j.fk) < 0) j.fk = ''; });
   box.innerHTML = `<h3 style="margin:0 0 4px">Justify ${n} foreign key${n > 1 ? 's' : ''} <span class="req">required</span></h3>
-    <p class="muted" style="font-size:13px;margin:0 0 8px">Choose ${n > 1 ? n + ' different foreign keys' : 'one foreign key'} in your tables. For each, explain in your own words which table it references and why it is in this table.</p>
+    <p class="muted" style="font-size:13px;margin:0 0 8px">Choose ${n > 1 ? n + ' different foreign keys' : 'one foreign key'} in your tables. For each, explain in your own words which table it references and why it is in this table. Each correct justification earns 0.5 marks: the column must really be a foreign key, and your sentence must name the table it references.</p>
     ${list.length >= n ? J.slice(0, n).map((j, k) => `<div class="fkitem"><label for="fk-pick-${k}">Foreign key ${k + 1}</label><select id="fk-pick-${k}" data-fkk="${k}" class="inp"><option value="">Choose a foreign key</option>${list.map(f => `<option ${f === j.fk ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
       <textarea id="fk-why-${k}" data-fkw="${k}" rows="2" placeholder="e.g. lecturer_id in COURSE references LECTURER because each course is taught by exactly one lecturer.">${esc(j.why || '')}</textarea></div>`).join('')
     : `<p style="font-size:13px;margin:0">Mark at least ${n} columns as <b>FK</b> first (you have ${list.length}), then come back here.</p>`}`;
@@ -2287,7 +2362,7 @@ function renderReview() {
       return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
         <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = keyMark(esc(c.name), c.pk, c.fk); return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
         ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${(td.extraCols || []).length || (td.missingCols || []).length ? 'bad' : 'ok'}">Columns ${(td.extraCols || []).length || (td.missingCols || []).length ? '✗' : '✓'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>${catOk != null ? `<p style="font-size:13px;margin:4px 0 0" class="${catOk ? 'ok' : 'bad'}">Category: ${esc(SCAT_SHORT[t.cat] || 'not chosen')} ${catOk ? '✓' : '✗ (model: ' + esc(SCAT_SHORT[mt.cat]) + ')'}</p>` : ''}` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
-    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div class="twocol"><div><h3>${U.rvLect ? 'Student' : 'Your'} relational schema</h3>${groupedSchemaHTML(R.schema.tables || [])}</div><div><h3>Model relational schema</h3>${groupedSchemaHTML(MT)}</div></div>`;
+    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => { const m = (d.fkJustify || []).find(x => x.fk === j.fk); return `<p style="margin:6px 0 0">${m ? (m.ok ? '✅ ' : '❌ ') : ''}<b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}${m && !m.ok ? `<br><span class="muted" style="font-size:13px">${esc(m.why)}</span>` : ''}</p>`; }).join('')}</div>` : ''}<div class="twocol"><div><h3>${U.rvLect ? 'Student' : 'Your'} relational schema</h3>${groupedSchemaHTML(R.schema.tables || [])}</div><div><h3>Model relational schema</h3>${groupedSchemaHTML(MT)}</div></div>`;
   }
   const r = S.last.result;
   const wrongEnts = R.erd.entities.filter(e => d.entities[e.id] && !d.entities[e.id].ok);
@@ -2427,6 +2502,21 @@ async function buildReport(r, cfg) {
   const rows = [['Prepared by:', r.student.name], ['Matric Number:', r.student.matric], ['Year and Programme:', cfg.programme], ['Section:', r.student.cls], ['Lecturer:', r.lecturer || cfg.lecturer || '-']];
   let y = 222; doc.setLineWidth(0.3);
   rows.forEach(([a, b]) => { doc.rect(28, y, 42, 7); doc.rect(70, y, 112, 7); doc.setFontSize(10.5); doc.text(a, 30, y + 5); doc.text(String(b || ''), 72, y + 5); y += 7; });
+  // marks summary at the bottom of the cover (red, larger)
+  if (r.result && r.result.cats) {
+    const sum = ids => { let sc = 0, mx = 0; r.result.cats.forEach(c => { if (ids(c)) { sc += Number(c.score) || 0; mx += Number(c.max) || 0; } }); return `${Math.round(sc * 100) / 100} / ${Math.round(mx * 100) / 100}`; };
+    const J = ['justify', 'explain'], S2 = ['schemaCols', 'schemaKeys', 'schema'];
+    const parts = [['ERD', sum(c => J.indexOf(c.id) < 0 && S2.indexOf(c.id) < 0)], ['Justification', sum(c => J.indexOf(c.id) >= 0)],
+      ['Relational Schema', sum(c => S2.indexOf(c.id) >= 0)], ['TOTAL', `${r.result.total} / ${r.result.max}`]];
+    y += 5; const cw = 154 / parts.length;
+    doc.setDrawColor(200, 0, 0); doc.setTextColor(200, 0, 0); doc.setLineWidth(0.4);
+    parts.forEach(([a, b], i) => {
+      const x = 28 + i * cw; doc.rect(x, y, cw, 7); doc.rect(x, y + 7, cw, 10);
+      doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.text(a, x + cw / 2, y + 5, { align: 'center' });
+      doc.setFontSize(15); doc.text(b, x + cw / 2, y + 14.5, { align: 'center' });
+    });
+    doc.setDrawColor(0, 0, 0); doc.setTextColor(0, 0, 0); doc.setLineWidth(0.3); doc.setFont('times', 'normal'); y += 17;
+  }
   // ---- content pages ----
   let page = 1; const foot = land => { doc.setFont('times', 'normal'); doc.setFontSize(10); doc.text(String(page), land ? 282 : Rm, land ? 200 : 287, { align: 'right' }); };
   const newPage = () => { doc.addPage('a4', 'portrait'); page++; foot(); y = 25; };
@@ -2475,7 +2565,6 @@ async function buildReport(r, cfg) {
   y += 4; H('Integrity check');
   P(`Level: ${r.integ || 'not recorded'}    Time used: ${r.time} min    Submitted: ${r.submitted || '-'}`);
   if (r.flags) r.flags.split('; ').forEach(f => P('• ' + f, { indent: 3 })); else P('No flags.', { italic: true });
-  P('These are signs to look into, not proof.', { italic: true, size: 9.5 });
   return doc;
 }
 const rptName = r => `Lab8-Report-${String(r.student.matric).replace(/\W+/g, '')}-${String(r.student.name).replace(/[^\w]+/g, '_').slice(0, 40)}.pdf`;

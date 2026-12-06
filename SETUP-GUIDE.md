@@ -43,8 +43,9 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 You can also flip these switches from the **Lecturer dashboard** link at the bottom of the web page, or from the **🧁 Lab 8** menu in the sheet. Reload the sheet once to see the menu.
 
 ## 5. The answer key and marking scheme
-`AnswerKey.gs` holds your official answer and marking scheme (full marks 50 = ERD 35 + relational schema 15):
-- `marking`: marks per item for each category. Regular entities 10 × 0.5, composite entities 4 × 1, attributes 39 × 0.5 (including the parent keys on composite entities), relationships 6 × 0.5, cardinality 6 × 0.5, optional circles 5 × 0.1, schema tables: correct columns 15 × 0.5 and correct PK and FK 15 × 0.5. The number of items is counted from the answer key automatically.
+`AnswerKey.gs` holds your official answer and marking scheme (full marks 50 = ERD 33 + explain answers 1 + relational schema 15 + FK justifications 1):
+- `marking`: marks per item for each category. Regular entities 10 × 0.4, composite entities 4 × 0.75 (a plain M:N diamond on the right pair gets half), attributes 39 × 0.5 (including the parent keys on composite entities), relationships 6 × 0.5, cardinality 6 × 0.5, optional circles 5 × 0.1, schema tables: correct columns 15 × 0.5 and correct PK and FK 15 × 0.5, foreign key justifications 2 × 0.5 and explain-your-choice answers 2 × 0.5. The number of items is counted from the answer key automatically.
+- How the justifications are marked (instantly, by the system): a **foreign key justification** gets 0.5 when the chosen column really is a foreign key of that table and the sentence names the table it references (for supervisor_code that is WORKER, set in `fkRefs`). An **explain-your-choice answer** gets 0.5 when it was typed, not pasted, has at least 10 words, names an entity, table or attribute from the case study and uses ERD or schema ideas (one/many, keys, tables...). You still read every answer on the dashboard and in the PDF report. Keep the FK_JUSTIFY setting at 2.
 - `entities`, `relationships`, `schema`: the model answer
 - `strictAttributes`: when true, a key attribute must be underlined and skill must be a double oval to get the mark
 - `penaliseExtras`: when true, each wrong entity, attribute, relationship or circle cancels one correct one, so students can't add everything to collect marks

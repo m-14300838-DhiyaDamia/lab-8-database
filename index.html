@@ -652,7 +652,7 @@ function askExplain(stage, next, timedOut) {
   const pool = EXPLAIN_Q[stage], q = pool[Math.floor(Math.random() * pool.length)];
   let first = 0, last = 0, keys = 0;
   modal(`<p class="fred" style="color:var(--pinkD);margin:0">${timedOut ? "Time's up for the ERD. One quick question first" : 'One quick question'}</p><h2 style="margin:6px 0 10px">${esc(q)}</h2>
-    <p class="muted" style="font-size:14px">Write 1 to 3 sentences in your own words. Your lecturer reads this, and it is not marked automatically. Pasting is turned off.</p>
+    <p class="muted" style="font-size:14px">Write 1 to 3 sentences in your own words (at least 10 words). This answer is worth 0.5 marks: name the entities or tables you mean and explain your reason. Pasting is turned off.</p>
     <textarea id="ex-a" aria-label="Your explanation"></textarea><p class="err" id="ex-err"></p><button class="btn" id="ex-go">Continue</button>`, c => {
     const ta = c.querySelector('#ex-a');
     ta.addEventListener('keydown', e => { if (!e.isTrusted) return; const n = Date.now(); if (!first) first = n; last = n; keys++; });
@@ -1108,7 +1108,7 @@ function renderFkBox() {
   const list = fkList(), J = fkJ();
   J.forEach(j => { if (j.fk && list.indexOf(j.fk) < 0) j.fk = ''; });
   box.innerHTML = `<h3 style="margin:0 0 4px">Justify ${n} foreign key${n > 1 ? 's' : ''} <span class="req">required</span></h3>
-    <p class="muted" style="font-size:13px;margin:0 0 8px">Choose ${n > 1 ? n + ' different foreign keys' : 'one foreign key'} in your tables. For each, explain in your own words which table it references and why it is in this table.</p>
+    <p class="muted" style="font-size:13px;margin:0 0 8px">Choose ${n > 1 ? n + ' different foreign keys' : 'one foreign key'} in your tables. For each, explain in your own words which table it references and why it is in this table. Each correct justification earns 0.5 marks: the column must really be a foreign key, and your sentence must name the table it references.</p>
     ${list.length >= n ? J.slice(0, n).map((j, k) => `<div class="fkitem"><label for="fk-pick-${k}">Foreign key ${k + 1}</label><select id="fk-pick-${k}" data-fkk="${k}" class="inp"><option value="">Choose a foreign key</option>${list.map(f => `<option ${f === j.fk ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
       <textarea id="fk-why-${k}" data-fkw="${k}" rows="2" placeholder="e.g. lecturer_id in COURSE references LECTURER because each course is taught by exactly one lecturer.">${esc(j.why || '')}</textarea></div>`).join('')
     : `<p style="font-size:13px;margin:0">Mark at least ${n} columns as <b>FK</b> first (you have ${list.length}), then come back here.</p>`}`;
@@ -1321,7 +1321,7 @@ function renderReview() {
       return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
         <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = keyMark(esc(c.name), c.pk, c.fk); return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
         ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${(td.extraCols || []).length || (td.missingCols || []).length ? 'bad' : 'ok'}">Columns ${(td.extraCols || []).length || (td.missingCols || []).length ? '✗' : '✓'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>${catOk != null ? `<p style="font-size:13px;margin:4px 0 0" class="${catOk ? 'ok' : 'bad'}">Category: ${esc(SCAT_SHORT[t.cat] || 'not chosen')} ${catOk ? '✓' : '✗ (model: ' + esc(SCAT_SHORT[mt.cat]) + ')'}</p>` : ''}` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
-    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => `<p style="margin:6px 0 0"><b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}</p>`).join('')}</div>` : ''}<div class="twocol"><div><h3>${U.rvLect ? 'Student' : 'Your'} relational schema</h3>${groupedSchemaHTML(R.schema.tables || [])}</div><div><h3>Model relational schema</h3>${groupedSchemaHTML(MT)}</div></div>`;
+    }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => { const m = (d.fkJustify || []).find(x => x.fk === j.fk); return `<p style="margin:6px 0 0">${m ? (m.ok ? '✅ ' : '❌ ') : ''}<b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}${m && !m.ok ? `<br><span class="muted" style="font-size:13px">${esc(m.why)}</span>` : ''}</p>`; }).join('')}</div>` : ''}<div class="twocol"><div><h3>${U.rvLect ? 'Student' : 'Your'} relational schema</h3>${groupedSchemaHTML(R.schema.tables || [])}</div><div><h3>Model relational schema</h3>${groupedSchemaHTML(MT)}</div></div>`;
   }
   const r = S.last.result;
   const wrongEnts = R.erd.entities.filter(e => d.entities[e.id] && !d.entities[e.id].ok);
@@ -1461,6 +1461,21 @@ async function buildReport(r, cfg) {
   const rows = [['Prepared by:', r.student.name], ['Matric Number:', r.student.matric], ['Year and Programme:', cfg.programme], ['Section:', r.student.cls], ['Lecturer:', r.lecturer || cfg.lecturer || '-']];
   let y = 222; doc.setLineWidth(0.3);
   rows.forEach(([a, b]) => { doc.rect(28, y, 42, 7); doc.rect(70, y, 112, 7); doc.setFontSize(10.5); doc.text(a, 30, y + 5); doc.text(String(b || ''), 72, y + 5); y += 7; });
+  // marks summary at the bottom of the cover (red, larger)
+  if (r.result && r.result.cats) {
+    const sum = ids => { let sc = 0, mx = 0; r.result.cats.forEach(c => { if (ids(c)) { sc += Number(c.score) || 0; mx += Number(c.max) || 0; } }); return `${Math.round(sc * 100) / 100} / ${Math.round(mx * 100) / 100}`; };
+    const J = ['justify', 'explain'], S2 = ['schemaCols', 'schemaKeys', 'schema'];
+    const parts = [['ERD', sum(c => J.indexOf(c.id) < 0 && S2.indexOf(c.id) < 0)], ['Justification', sum(c => J.indexOf(c.id) >= 0)],
+      ['Relational Schema', sum(c => S2.indexOf(c.id) >= 0)], ['TOTAL', `${r.result.total} / ${r.result.max}`]];
+    y += 5; const cw = 154 / parts.length;
+    doc.setDrawColor(200, 0, 0); doc.setTextColor(200, 0, 0); doc.setLineWidth(0.4);
+    parts.forEach(([a, b], i) => {
+      const x = 28 + i * cw; doc.rect(x, y, cw, 7); doc.rect(x, y + 7, cw, 10);
+      doc.setFont('times', 'bold'); doc.setFontSize(11.5); doc.text(a, x + cw / 2, y + 5, { align: 'center' });
+      doc.setFontSize(15); doc.text(b, x + cw / 2, y + 14.5, { align: 'center' });
+    });
+    doc.setDrawColor(0, 0, 0); doc.setTextColor(0, 0, 0); doc.setLineWidth(0.3); doc.setFont('times', 'normal'); y += 17;
+  }
   // ---- content pages ----
   let page = 1; const foot = land => { doc.setFont('times', 'normal'); doc.setFontSize(10); doc.text(String(page), land ? 282 : Rm, land ? 200 : 287, { align: 'right' }); };
   const newPage = () => { doc.addPage('a4', 'portrait'); page++; foot(); y = 25; };
@@ -1509,7 +1524,6 @@ async function buildReport(r, cfg) {
   y += 4; H('Integrity check');
   P(`Level: ${r.integ || 'not recorded'}    Time used: ${r.time} min    Submitted: ${r.submitted || '-'}`);
   if (r.flags) r.flags.split('; ').forEach(f => P('• ' + f, { indent: 3 })); else P('No flags.', { italic: true });
-  P('These are signs to look into, not proof.', { italic: true, size: 9.5 });
   return doc;
 }
 const rptName = r => `Lab8-Report-${String(r.student.matric).replace(/\W+/g, '')}-${String(r.student.name).replace(/[^\w]+/g, '_').slice(0, 40)}.pdf`;
