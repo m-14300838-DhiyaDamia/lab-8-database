@@ -1518,8 +1518,13 @@ async function buildReport(r, cfg) {
   const res = r.result; need(10 + res.cats.length * 7);
   const row = (a, b, bold) => { need(7); doc.setFont('times', bold ? 'bold' : 'normal'); doc.setFontSize(10.5); doc.rect(L, y - 4.8, 120, 7); doc.rect(L + 120, y - 4.8, 40, 7); doc.text(a, L + 2, y); doc.text(b, L + 158, y, { align: 'right' }); y += 7; };
   row('Part', 'Mark', true);
-  res.cats.forEach(c => row(c.label, `${c.score} / ${c.max}`));
-  row('ERD', `${res.erd} / ${res.erdMax}`, true); row('Relational schema', `${res.schema} / ${res.schemaMax}`, true); row('TOTAL', `${res.total} / ${res.max}`, true);
+  { const JJ = ['justify', 'explain'], SS = ['schemaCols', 'schemaKeys', 'schema'], r2 = x => Math.round(x * 100) / 100;
+    const grp = f => { const cs = res.cats.filter(f); return [cs, r2(cs.reduce((t, c) => t + (Number(c.score) || 0), 0)), r2(cs.reduce((t, c) => t + (Number(c.max) || 0), 0))]; };
+    [['ERD', c => JJ.indexOf(c.id) < 0 && SS.indexOf(c.id) < 0], ['Relational schema', c => SS.indexOf(c.id) >= 0], ['Justification', c => JJ.indexOf(c.id) >= 0]].forEach(([lab, f]) => {
+      const [cs, sc, mx] = grp(f); if (!cs.length) return;
+      cs.forEach(c => row(c.label, `${c.score} / ${c.max}`)); row(lab, `${sc} / ${mx}`, true);
+    });
+    row('TOTAL', `${res.total} / ${res.max}`, true); }
   if (r.integ === undefined) { y += 4; P(`Time used: ${r.time} min    Submitted: ${r.submitted || '-'}`, { size: 10 }); return doc; }
   y += 4; H('Integrity check');
   P(`Level: ${r.integ || 'not recorded'}    Time used: ${r.time} min    Submitted: ${r.submitted || '-'}`);
