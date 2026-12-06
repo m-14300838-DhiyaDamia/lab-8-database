@@ -186,7 +186,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
       <p class="muted">Watch the bakery's story, then build its ERD in Chen notation and turn it into relational tables. You get your marks the moment you submit.</p>
       <div class="prep">
         <p class="fred" style="margin:0 0 4px;color:var(--pinkD)">Before you start 🧁</p>
-        <p class="muted" style="margin:0 0 10px;font-size:14px">New to this platform? Watch the short tutorial, then try the practice lab (Sunny College). Practice is not marked and does not use up your Lab 8 submission.</p>
+        <p class="muted" style="margin:0 0 10px;font-size:14px"><b>Before you log in:</b> watch the short tutorial and try the practice lab (Sunny College). Your lecturer gives about <b>10 minutes</b> for this. Practice is not marked and does not use up your Lab 8 submission. Once you start Mission 1 you have <b>1 hour 30 minutes</b> to finish both missions and submit.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <a class="btn lav small" href="tutorial/tutorial-cara-guna-platform.mp4" target="_blank" rel="noopener">🎬 Watch the tutorial video</a>
           <a class="btn lav small" href="tutorial/latihan-demo.html" target="_blank" rel="noopener">✏️ Try the practice lab</a>
@@ -409,7 +409,7 @@ const SHEET_HTML = `<h3>Scenario</h3>
 <p>My Bakery has several branches. The key for the branch is the Branch Code, and other attributes include Location. Each product is produced at one or more branches. Each branch may be used to produce any number of products or none.</p>
 <p>My Bakery employs 400 workers. The key for the worker is the Worker Code, and other attributes are the Worker's Name, Address, Position and Skill. Each worker can possess more than one skill and work in one or more branches. Each branch must have one or many workers.</p>
 <p>Each worker is supervised by exactly one supervisor, who is also a worker. Each worker holding the supervisor position may supervise one or many workers, but not all workers are supervisors, so a worker may supervise no one.</p>
-<h3>Your tasks</h3><p>1. Construct an ERD (Chen notation) with entities, attributes, keys, relationships, cardinalities, participations and other relevant elements.</p><p>2. Produce the relational schemas based on your ERD.</p><p><b>You have 45 minutes in total for both tasks</b>, counted from when you start Mission 1. When time runs out, your work is submitted automatically.</p>`;
+<h3>Your tasks</h3><p>1. Construct an ERD (Chen notation) with entities, attributes, keys, relationships, cardinalities, participations and other relevant elements.</p><p>2. Produce the relational schemas based on your ERD.</p><p><b>You have 1 hour 30 minutes (90 minutes) in total for both tasks</b>, counted from when you start Mission 1. When time runs out, your work is submitted automatically.</p>`;
 
 /* ---------- Story scenes (animated SVG) ---------- */
 const PERSON = (x, y, c, cls = '', d = 0) => `<g class="${cls}" style="animation-delay:${d}s"><g transform="translate(${x} ${y})"><circle cy="-34" r="13" fill="#FFE0C8"/><path d="M-18 8c0-20 8-28 18-28s18 8 18 28z" fill="${c}"/><circle cx="-4" cy="-35" r="1.8" fill="#4A3550"/><circle cx="4" cy="-35" r="1.8" fill="#4A3550"/><path d="M-4 -29q4 3 8 0" stroke="#4A3550" stroke-width="1.6" fill="none"/></g></g>`;

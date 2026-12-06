@@ -18,7 +18,7 @@ var DEFAULT_SETTINGS = [
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
-  ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
+  ['TOTAL_MINUTES', 90, 'Total time for both missions (ERD + schema), counted from when the student starts Mission 1 (1 hour 30 minutes from Mission 1 to submit; the 10-minute tutorial is watched before logging in and is not timed). Put 0 for no timer.'],
   ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Each justification counts for marks (see AnswerKey.gs), so it cannot go below that number.'],
   ['LECTURER_SEE_ALL', false, 'Tick to let every lecturer see all Sections. Untick: each lecturer sees only the Sections listed for them in the Lecturers tab.'],
   ['LECTURER_PIN', '1234', 'Main (admin) PIN: opens the dashboard for ALL Sections. Each lecturer has their own PIN in the Lecturers tab. Please change it.']

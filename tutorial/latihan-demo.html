@@ -436,7 +436,7 @@ var DEFAULT_SETTINGS = [
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
-  ['TOTAL_MINUTES', 45, 'Total time for the whole lab (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
+  ['TOTAL_MINUTES', 90, 'Total time for both missions (ERD + schema), counted from when the student starts Mission 1. Put 0 for no timer.'],
   ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Put 0 to turn it off.'],
   ['LECTURER_SEE_ALL', false, 'Tick to let every lecturer see all Sections. Untick: each lecturer sees only the Sections listed for them in the Lecturers tab.'],
   ['LECTURER_PIN', '1234', 'Main (admin) PIN: opens the dashboard for ALL Sections. Each lecturer has their own PIN in the Lecturers tab. Please change it.']
@@ -1351,11 +1351,11 @@ if (typeof module !== 'undefined') module.exports = {};
 /* ===== DEMO ONLY: pretend Google Sheet stored in this browser ===== */
 (function(){
   init_();
-  var KEYLS='tutorialDemoSheet1';
+  var KEYLS='tutorialDemoSheet2';
   function db(){ try{ return JSON.parse(localStorage.getItem(KEYLS)) || null; }catch(e){ return null; } }
   function put(d){ try{ localStorage.setItem(KEYLS, JSON.stringify(d)); }catch(e){} MEM=d; }
   var MEM=null;
-  function get(){ var d=MEM||db(); if(!d){ d={settings:{LAB_OPEN:true,RELEASE_ANSWERS:false,SHOW_LEADERBOARD:true,LEADERBOARD_SIZE:10,TOTAL_MINUTES:45,LECTURER_PIN:'1234'},rows:seed()}; put(d);} MEM=d; return d; }
+  function get(){ var d=MEM||db(); if(!d){ d={settings:{LAB_OPEN:true,RELEASE_ANSWERS:false,SHOW_LEADERBOARD:true,LEADERBOARD_SIZE:10,TOTAL_MINUTES:90,LECTURER_PIN:'1234'},rows:seed()}; put(d);} MEM=d; return d; }
   function perfect(){
     var m=modelAnswer_(ANSWER_KEY);
     var tables=ANSWER_KEY.schema.map(function(t,i){return {id:'t'+i,name:t.name,cols:t.cols.map(function(c){return {name:c,pk:t.pk.indexOf(c)>=0,fk:t.fk.indexOf(c)>=0};})};});

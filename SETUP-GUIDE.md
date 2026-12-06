@@ -35,7 +35,7 @@ The first time anyone opens the link, the **Submissions** and **Settings** tabs 
 | LAB_OPEN | Tick to let students start and submit. Untick to close the lab. |
 | RELEASE_ANSWERS | Keep it unticked during the lab. Tick it after the lab so students can see their mistakes and the model answer. |
 | SHOW_LEADERBOARD | Tick to show the class top 10 to students. |
-| TOTAL_MINUTES | Total time for the whole lab, ERD and schema together (45). The clock starts when a student starts Mission 1 and is recorded on the server, so refreshing or changing computer does not reset it. At 0 the work is submitted automatically. Put 0 for no timer. |
+| TOTAL_MINUTES | Total time for the whole lab, ERD and schema together (90 = 1 hour 30 minutes; the 2-hour lab also has 10 minutes for the tutorial video before Mission 1). The clock starts when a student starts Mission 1 and is recorded on the server, so refreshing or changing computer does not reset it. At 0 the work is submitted automatically. Put 0 for no timer. |
 | FK_JUSTIFY | How many foreign keys each student must justify (in their own words) before they can submit Mission 2. Default 2. Put 0 to turn it off. |
 | LECTURER_SEE_ALL | Untick (default): each lecturer sees only their own Sections. Tick: every lecturer sees all Sections. |
 | LECTURER_PIN | PIN for the lecturer dashboard on the web page. **Change it from 1234.** |
@@ -56,7 +56,7 @@ If you edit it, click **Deploy → Manage deployments → ✏️ Edit → Versio
 ## 6. During and after the lab
 - Students sign in with their name, matric number and class. Each matric number can submit once.
 - Their work is saved in the browser as they go, so a page refresh doesn't lose anything.
-- When the 45 minutes run out, the student's work is submitted automatically, whichever mission they are on.
+- When the 90 minutes run out, the student's work is submitted automatically, whichever mission they are on.
 - After submitting they see only their mark. When you tick RELEASE_ANSWERS, they open **Check my result** to see their marked ERD, the model ERD and the model schema.
 - On the web **Lecturer dashboard**, click a student and choose **View this student's ERD and schema** to see their own ERD (marked) and tables, any time. You can download the ERD as an image or print / save as PDF. Their foreign key justifications are shown there and in the Excel file.
 - **PDF lab reports** (follows the faculty Lab Report Template): click **⚙ Report details** once to enter your name, semester and session for the cover page. Then click **⬇ PDF reports (ZIP)** to download a ZIP with one PDF per student (the section shown, or all sections in folders), or click a student and choose **⬇ PDF report** for one student. Each report has the cover page, the student's ERD, relational schema, foreign key justifications, own-words explanations, all marks and the integrity check. Reports are for lecturers only.
