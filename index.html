@@ -534,11 +534,14 @@ function hintSVG(h, uid) {
     return `<g class="pop" style="animation-delay:${i * .12}s"><rect x="${x}" y="${y}" width="128" height="32" rx="12" fill="${side === 'L' ? '#EEE7FD' : '#FFF6D6'}" stroke="${none ? '#C9B6F2' : 'none'}" stroke-dasharray="${none ? '4 3' : ''}" stroke-width="2"/><text x="${x + 10}" y="${y + 21}" font-size="14">${Array.isArray(ic) ? ic[i] : ic}</text><text x="${x + 32}" y="${y + 21}" font-family="Fredoka" font-size="13" fill="#4A3550">${esc(txt)}</text></g>`
       + (none ? `<g class="pop" style="animation-delay:${tEnd}s"><rect x="${side === 'L' ? x - 4 : x + 82}" y="${y - 9}" width="48" height="17" rx="8" fill="#FDE1EB"/><text x="${side === 'L' ? x + 20 : x + 106}" y="${y + 3}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">tiada</text></g>` : ''); };
   let s = `<svg viewBox="0 0 400 ${Hh}" class="hsvg" role="img" aria-label="${esc(h.L.h + ' dan ' + h.R.h)}"><text x="74" y="18" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#7D6886">${esc(h.L.h)}</text><text x="326" y="18" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#7D6886">${esc(h.R.h)}</text>`;
+  const labs = [];
   h.k.forEach((k, j) => {
     const a = [138, yL(k[0]) + 16], b = [262, yR(k[1]) + 16], d = `M${a[0]} ${a[1]} C200 ${a[1]} 200 ${b[1]} ${b[0]} ${b[1]}`, dl = t0 + j * step;
     s += `<path d="${d}" fill="none" stroke="#F6A6C1" stroke-width="2.5" pathLength="100" class="hline" style="animation-delay:${dl}s"/>`
       + `<text class="htok" style="offset-path:path('${d}');animation-delay:${dl}s" font-size="15" text-anchor="middle" dominant-baseline="central">${h.tok}</text>`;
-    if (k[2]) s += `<g class="pop" style="animation-delay:${dl + .8}s"><rect x="144" y="${a[1] - 9}" width="60" height="18" rx="9" fill="#fff" stroke="#F6A6C1"/><text x="174" y="${a[1] + 4}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">${esc(k[2])}</text></g>`;
+    if (k[2]) { const P = t => [a[0] * (1 - t) ** 3 + 600 * (1 - t) ** 2 * t + 600 * (1 - t) * t * t + b[0] * t ** 3, a[1] + (b[1] - a[1]) * (3 * t * t - 2 * t ** 3)];
+      let q = P(.5); for (const t of [.5, .25, .75, .15, .85]) { const c = P(t); if (!labs.some(o => Math.abs(o[0] - c[0]) < 62 && Math.abs(o[1] - c[1]) < 20)) { q = c; break; } } labs.push(q);
+      s += `<g class="pop" style="animation-delay:${dl + .8}s"><rect x="${q[0] - 30}" y="${q[1] - 9}" width="60" height="18" rx="9" fill="#fff" stroke="#F6A6C1"/><text x="${q[0]}" y="${q[1] + 4}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">${esc(k[2])}</text></g>`; }
   });
   h.L.it.forEach((t, i) => s += box(10, yL(i), t, h.L.ic, 'L', i));
   h.R.it.forEach((t, i) => s += box(262, yR(i), t, h.R.ic, 'R', i));

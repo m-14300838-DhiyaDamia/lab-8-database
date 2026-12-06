@@ -63,6 +63,13 @@ label{font-weight:700;font-size:14px;color:var(--soft);display:block;margin:10px
 .story{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px;align-items:start}
 .stage{background:linear-gradient(#FFF0F5,#F3ECFF);border-radius:26px;overflow:hidden;aspect-ratio:600/380;position:relative;box-shadow:var(--shadow)}
 .stage svg{width:100%;height:100%;display:block}
+.hintbox{margin-top:14px}.hintbtn{border:0;border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;background:var(--butter);color:#6b4d00;box-shadow:0 3px 0 #f0d27a}
+.hintbox .hbody{display:none;margin-top:12px}.hintbox.on .hbody{display:block}
+.hcard{background:#FFFBF0;border:2px dashed #FFE59E;border-radius:18px;padding:12px 14px;margin:0 0 12px;animation:fadeUp .35s ease}
+.hq{margin:0 0 6px;font-size:13px;color:var(--soft);font-style:italic}.hbm{margin:8px 0 6px;font-size:15px}.hbm b{background:var(--butter2);padding:0 3px;border-radius:5px}
+.hsvg{width:100%;max-width:420px;display:block;margin:0 auto;background:#fff;border-radius:14px}
+.hline{stroke-dasharray:100;stroke-dashoffset:100;animation:hdraw .9s ease forwards}@keyframes hdraw{to{stroke-dashoffset:0}}
+.htok{offset-distance:0%;opacity:0;animation:htok .9s ease-in-out both}@keyframes htok{0%{offset-distance:0%;opacity:0}8%{opacity:1}90%{opacity:1}100%{offset-distance:100%;opacity:0}}
 .scene-text{font-size:17px}.scene-text b{background:var(--butter2);padding:0 4px;border-radius:6px}
 .dots{display:flex;gap:8px;margin:16px 0}.dots i{width:12px;height:12px;border-radius:50%;background:var(--line);cursor:pointer;transition:all .3s}.dots i.on{background:var(--pink);width:30px;border-radius:8px}
 .pop{animation:pop .55s cubic-bezier(.3,1.6,.5,1) both;transform-box:fill-box;transform-origin:center}
@@ -176,7 +183,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 </style>
 </head>
 <body>
-<a href="../" style="position:fixed;top:10px;right:12px;z-index:9999;background:#ff9ec2;color:#fff;padding:8px 14px;border-radius:999px;font:700 14px Nunito,sans-serif;text-decoration:none;box-shadow:0 4px 10px rgba(255,140,170,.4)">Practice only · Back to Lab 8 →</a>
+<a href="../" style="position:fixed;bottom:10px;left:12px;z-index:30;background:#ff9ec2;color:#fff;padding:8px 14px;border-radius:999px;font:700 14px Nunito,sans-serif;text-decoration:none;box-shadow:0 4px 10px rgba(255,140,170,.4)">Practice only · Back to Lab 8 →</a>
 
 <!-- ============ HOME ============ -->
 <section class="screen on" id="s-home"><div class="wrap">
@@ -249,6 +256,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
     <div>
       <h2 id="scene-title"></h2>
       <div class="scene-text" id="scene-text"></div>
+      <div class="hintbox" id="hintbox"><button class="hintbtn" id="hintbtn" type="button">💡 Petunjuk (Bahasa Melayu)</button><div class="hbody" id="hintbody"></div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
         <button class="btn ghost" id="sc-prev">Back</button>
         <button class="btn" id="sc-next">Next scene</button>
@@ -361,7 +369,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 <div class="modal" id="modal"><div class="card" id="modal-card"></div></div>
 <div class="toast" id="toast"></div>
 <div class="fsgate" id="fsgate"><div class="card" style="max-width:460px"><h2>Lab paused</h2><p class="muted">Leaving fullscreen is recorded. Go back to fullscreen to continue. Your timer is still running.</p><button class="btn" id="fs-back">Back to fullscreen</button></div></div>
-<aside class="drawer" id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Lab sheet</h2><button class="btn ghost small" id="close-drawer">Close</button></div><div class="sheettext" id="sheet2"></div></aside>
+<aside class="drawer" id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Lab sheet</h2><button class="btn ghost small" id="close-drawer">Close</button></div><div class="sheettext" id="sheet2"></div><details class="sheet hintbox-d"><summary>💡 Petunjuk (Bahasa Melayu): contoh sebenar</summary><div id="drawer-hints"></div></details></aside>
 <canvas id="confetti"></canvas>
 
 <script>
@@ -1511,6 +1519,66 @@ const SCENES = [
 ];
 
 /* ================================================================
+   BM HINTS (Petunjuk Bahasa Melayu) for the practice story
+   ================================================================ */
+const HINTS = [
+  [ { s: 'Sunny College has several departments. Each department has a code and a name.',
+      L: { h: 'Jabatan', ic: ['💻', '📊'], it: ['Pengkomputeran', 'Perniagaan'] }, R: { h: 'Kod jabatan', ic: '🔖', it: ['JPK', 'JPN'] },
+      k: [[0, 0], [1, 1]], tok: '🔖',
+      bm: `Bayangkan papan tanda di pintu setiap jabatan. Jabatan <b>Pengkomputeran</b> ada kod <b>JPK</b> dan Jabatan Perniagaan ada kod <b>JPN</b>. Kod ini tidak pernah sama untuk dua jabatan, jadi ia boleh digunakan untuk mengenal pasti satu jabatan dengan tepat. Nama pula ialah maklumat biasa tentang jabatan itu.` } ],
+  [ { s: 'Each department employs one or many lecturers, and each lecturer works in exactly one department.',
+      L: { h: 'Pensyarah', ic: '👩‍🏫', it: ['Dr. Aisyah', 'En. Hafiz', 'Pn. Lim'] }, R: { h: 'Jabatan', ic: ['💻', '📊'], it: ['Pengkomputeran', 'Perniagaan'] },
+      k: [[0, 0], [1, 0], [2, 1]], tok: '🪪',
+      bm: `Dr. Aisyah ada <b>satu</b> kad pekerja dan biliknya di Jabatan Pengkomputeran sahaja. Dia tidak boleh juga menjadi pensyarah Jabatan Perniagaan (<b>tepat satu</b> jabatan). Jabatan Pengkomputeran pula ada Dr. Aisyah dan En. Hafiz, jadi satu jabatan ada <b>seorang atau ramai</b> pensyarah.` } ],
+  [ { s: 'Each course is taught by exactly one lecturer. A lecturer may teach one or many courses, or none at all.',
+      L: { h: 'Pensyarah', ic: '👩‍🏫', it: ['Dr. Aisyah', 'En. Hafiz', 'Pn. Lim'] }, R: { h: 'Kursus', ic: '📘', it: ['Pangkalan Data', 'Pengaturcaraan', 'Rangkaian'] },
+      k: [[0, 0], [0, 1], [1, 2]], tok: '📘',
+      bm: `Dalam jadual waktu, kursus <b>Pangkalan Data</b> hanya ada nama Dr. Aisyah (<b>tepat seorang</b> pensyarah). Dr. Aisyah pula mengajar Pangkalan Data dan Pengaturcaraan, jadi seorang pensyarah boleh mengajar <b>banyak</b> kursus. <b>Pn. Lim</b> sedang cuti belajar semester ini dan tidak mengajar apa-apa, dan itu dibenarkan (<b>boleh tiada</b>).` } ],
+  [ { s: 'Each student enrols in one or many courses, and each course may have many students or none. The college records the mark and grade for every course a student enrols in.',
+      L: { h: 'Pelajar', ic: '🎓', it: ['Amir', 'Bella'] }, R: { h: 'Kursus', ic: '📘', it: ['Pangkalan Data', 'Pengaturcaraan', 'Rangkaian'] },
+      k: [[0, 0, '78 · A-'], [0, 1, '65 · B'], [1, 0, '82 · A']], tok: '📝',
+      bm: `<b>Amir</b> mendaftar Pangkalan Data dan Pengaturcaraan, jadi seorang pelajar mendaftar <b>satu atau banyak</b> kursus. Kelas Pangkalan Data ada Amir dan Bella. Kursus <b>Rangkaian</b> baru ditawarkan dan belum ada pelajar, dan itu dibenarkan (<b>boleh tiada</b>). Perhatikan <b>markah dan gred</b>: 78 (A-) bukan milik Amir sahaja dan bukan milik kursus sahaja. Ia milik pasangan "Amir dalam Pangkalan Data". Bella dalam kursus yang sama dapat 82 (A).` } ],
+  [ { s: 'Each student has exactly one lecturer as their academic advisor. A lecturer may advise one or many students, or none.',
+      L: { h: 'Pensyarah', ic: '👩‍🏫', it: ['Dr. Aisyah', 'En. Hafiz', 'Pn. Lim'] }, R: { h: 'Pelajar', ic: '🎓', it: ['Amir', 'Bella', 'Chan'] },
+      k: [[0, 0], [0, 1], [1, 2]], tok: '🤝',
+      bm: `Setiap pelajar ada <b>tepat seorang</b> penasihat akademik. Amir berjumpa Dr. Aisyah sahaja untuk tandatangan borang pendaftaran. Dr. Aisyah menasihati Amir dan Bella (<b>seorang atau ramai</b>). <b>Pn. Lim</b> belum diberi pelajar untuk dinasihati, dan itu dibenarkan (<b>boleh tiada</b>).` },
+    { s: 'A student may have more than one phone number.',
+      L: { h: 'Pelajar', ic: '🎓', it: ['Amir'] }, R: { h: 'No. telefon', ic: '📱', it: ['012-3456789', '019-8765432', '07-4531234'] },
+      k: [[0, 0], [0, 1], [0, 2]], tok: '📞',
+      bm: `Amir ada telefon bimbit peribadi, telefon kedua untuk kerja sambilan dan telefon rumah. Seorang pelajar boleh ada <b>lebih daripada satu</b> nombor telefon, jadi fikirkan bagaimana nilai yang berulang untuk seorang pelajar ini patut disimpan.` } ]
+];
+function hintSVG(h, uid) {
+  const n = Math.max(h.L.it.length, h.R.it.length), RH = 42, H0 = 34, Hh = H0 + n * RH + 6;
+  const yL = i => H0 + (n - h.L.it.length) * RH / 2 + i * RH, yR = i => H0 + (n - h.R.it.length) * RH / 2 + i * RH;
+  const used = { L: new Set(h.k.map(k => k[0])), R: new Set(h.k.map(k => k[1])) };
+  const t0 = .7, step = 1.1, tEnd = t0 + h.k.length * step;
+  const box = (x, y, txt, ic, side, i) => { const none = !used[side].has(i);
+    return `<g class="pop" style="animation-delay:${i * .12}s"><rect x="${x}" y="${y}" width="128" height="32" rx="12" fill="${side === 'L' ? '#EEE7FD' : '#FFF6D6'}" stroke="${none ? '#C9B6F2' : 'none'}" stroke-dasharray="${none ? '4 3' : ''}" stroke-width="2"/><text x="${x + 10}" y="${y + 21}" font-size="14">${Array.isArray(ic) ? ic[i] : ic}</text><text x="${x + 32}" y="${y + 21}" font-family="Fredoka" font-size="13" fill="#4A3550">${esc(txt)}</text></g>`
+      + (none ? `<g class="pop" style="animation-delay:${tEnd}s"><rect x="${side === 'L' ? x - 4 : x + 82}" y="${y - 9}" width="48" height="17" rx="8" fill="#FDE1EB"/><text x="${side === 'L' ? x + 20 : x + 106}" y="${y + 3}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">tiada</text></g>` : ''); };
+  let s = `<svg viewBox="0 0 400 ${Hh}" class="hsvg" role="img" aria-label="${esc(h.L.h + ' dan ' + h.R.h)}"><text x="74" y="18" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#7D6886">${esc(h.L.h)}</text><text x="326" y="18" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#7D6886">${esc(h.R.h)}</text>`;
+  const labs = [];
+  h.k.forEach((k, j) => {
+    const a = [138, yL(k[0]) + 16], b = [262, yR(k[1]) + 16], d = `M${a[0]} ${a[1]} C200 ${a[1]} 200 ${b[1]} ${b[0]} ${b[1]}`, dl = t0 + j * step;
+    s += `<path d="${d}" fill="none" stroke="#F6A6C1" stroke-width="2.5" pathLength="100" class="hline" style="animation-delay:${dl}s"/>`
+      + `<text class="htok" style="offset-path:path('${d}');animation-delay:${dl}s" font-size="15" text-anchor="middle" dominant-baseline="central">${h.tok}</text>`;
+    if (k[2]) { const P = t => [a[0] * (1 - t) ** 3 + 600 * (1 - t) ** 2 * t + 600 * (1 - t) * t * t + b[0] * t ** 3, a[1] + (b[1] - a[1]) * (3 * t * t - 2 * t ** 3)];
+      let q = P(.5); for (const t of [.5, .25, .75, .15, .85]) { const c = P(t); if (!labs.some(o => Math.abs(o[0] - c[0]) < 62 && Math.abs(o[1] - c[1]) < 20)) { q = c; break; } } labs.push(q);
+      s += `<g class="pop" style="animation-delay:${dl + .8}s"><rect x="${q[0] - 30}" y="${q[1] - 9}" width="60" height="18" rx="9" fill="#fff" stroke="#F6A6C1"/><text x="${q[0]}" y="${q[1] + 4}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">${esc(k[2])}</text></g>`; }
+  });
+  h.L.it.forEach((t, i) => s += box(10, yL(i), t, h.L.ic, 'L', i));
+  h.R.it.forEach((t, i) => s += box(262, yR(i), t, h.R.ic, 'R', i));
+  return s + '</svg>';
+}
+function hintsHTML(si) {
+  return (HINTS[si] || []).map((h, j) => `<div class="hcard"><p class="hq">“${esc(h.s)}”</p><div class="hanim" data-h="${si}-${j}">${hintSVG(h)}</div><p class="hbm">${h.bm}</p><button class="tg hreplay" data-h="${si}-${j}" type="button">↻ Main semula animasi</button></div>`).join('');
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('.hreplay'); if (!r) return;
+  const [si, j] = r.dataset.h.split('-').map(Number), box = r.parentNode.querySelector('.hanim');
+  box.innerHTML = ''; void box.offsetWidth; box.innerHTML = hintSVG(HINTS[si][j]);
+});
+
+/* ================================================================
    STATE
    ================================================================ */
 const S = { cfg: null, student: null, phase: 'none', erd: { entities: [], rels: [] }, schema: { tables: [] }, t1Start: 0, t1End: 0, t2Start: 0, seq: 1, last: null };
@@ -1605,6 +1673,8 @@ function renderScene() {
   $('#stage').innerHTML = `<svg viewBox="0 0 600 380" role="img" aria-label="${esc(sc.t)}">${sc.svg()}</svg>`;
   $('#scene-title').textContent = `Scene ${U.scene + 1} · ${sc.t}`;
   $('#scene-text').innerHTML = sc.html;
+  $('#hintbox').classList.remove('on'); $('#hintbtn').textContent = '💡 Petunjuk (Bahasa Melayu)'; $('#hintbody').innerHTML = '';
+  $('#hintbox').style.display = (HINTS[U.scene] || []).length ? '' : 'none';
   $('#dots').innerHTML = SCENES.map((_, i) => `<i class="${i === U.scene ? 'on' : ''}" data-sc="${i}" title="Scene ${i + 1}"></i>`).join('');
   $('#sc-prev').disabled = U.scene === 0;
   const last = U.scene === SCENES.length - 1;
@@ -1613,12 +1683,19 @@ function renderScene() {
 $('#dots').addEventListener('click', e => { const d = e.target.closest('[data-sc]'); if (d) { U.scene = +d.dataset.sc; renderScene(); } });
 $('#sc-prev').onclick = () => { if (U.scene > 0) { U.scene--; renderScene(); } };
 $('#sc-play').onclick = renderScene;
+$('#hintbtn').onclick = () => {
+  const on = !$('#hintbox').classList.contains('on');
+  $('#hintbox').classList.toggle('on', on);
+  $('#hintbtn').textContent = on ? '🙈 Tutup petunjuk' : '💡 Petunjuk (Bahasa Melayu)';
+  $('#hintbody').innerHTML = on ? `<p class="muted" style="margin:0 0 10px;font-size:14px">Contoh kehidupan sebenar untuk bantu anda faham ayat dalam cerita ini.</p>` + hintsHTML(U.scene) : '';
+};
 $('#sc-next').onclick = () => {
   if (U.scene < SCENES.length - 1) { U.scene++; renderScene(); return; }
   if (U.storyMode !== 'lab') { show('home'); return; }
   S.phase = 'm1'; S.t1Start = Date.now(); save(); goFullscreen(); enterPhase();
 };
 $('#open-drawer').onclick = () => $('#drawer').classList.add('on');
+$('.hintbox-d').addEventListener('toggle', e => { $('#drawer-hints').innerHTML = e.target.open ? HINTS.map((_, i) => hintsHTML(i)).join('') : ''; });
 $('#close-drawer').onclick = () => $('#drawer').classList.remove('on');
 
 function enterPhase() {
