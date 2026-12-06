@@ -63,6 +63,13 @@ label{font-weight:700;font-size:14px;color:var(--soft);display:block;margin:10px
 .story{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px;align-items:start}
 .stage{background:linear-gradient(#FFF0F5,#F3ECFF);border-radius:26px;overflow:hidden;aspect-ratio:600/380;position:relative;box-shadow:var(--shadow)}
 .stage svg{width:100%;height:100%;display:block}
+.hintbox{margin-top:14px}.hintbtn{border:0;border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;background:var(--butter);color:#6b4d00;box-shadow:0 3px 0 #f0d27a}
+.hintbox .hbody{display:none;margin-top:12px}.hintbox.on .hbody{display:block}
+.hcard{background:#FFFBF0;border:2px dashed #FFE59E;border-radius:18px;padding:12px 14px;margin:0 0 12px;animation:fadeUp .35s ease}
+.hq{margin:0 0 6px;font-size:13px;color:var(--soft);font-style:italic}.hbm{margin:8px 0 6px;font-size:15px}.hbm b{background:var(--butter2);padding:0 3px;border-radius:5px}
+.hsvg{width:100%;max-width:420px;display:block;margin:0 auto;background:#fff;border-radius:14px}
+.hline{stroke-dasharray:100;stroke-dashoffset:100;animation:hdraw .9s ease forwards}@keyframes hdraw{to{stroke-dashoffset:0}}
+.htok{offset-distance:0%;opacity:0;animation:htok .9s ease-in-out both}@keyframes htok{0%{offset-distance:0%;opacity:0}8%{opacity:1}90%{opacity:1}100%{offset-distance:100%;opacity:0}}
 .scene-text{font-size:17px}.scene-text b{background:var(--butter2);padding:0 4px;border-radius:6px}
 .dots{display:flex;gap:8px;margin:16px 0}.dots i{width:12px;height:12px;border-radius:50%;background:var(--line);cursor:pointer;transition:all .3s}.dots i.on{background:var(--pink);width:30px;border-radius:8px}
 .pop{animation:pop .55s cubic-bezier(.3,1.6,.5,1) both;transform-box:fill-box;transform-origin:center}
@@ -256,6 +263,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
     <div>
       <h2 id="scene-title"></h2>
       <div class="scene-text" id="scene-text"></div>
+      <div class="hintbox" id="hintbox"><button class="hintbtn" id="hintbtn" type="button">💡 Petunjuk (Bahasa Melayu)</button><div class="hbody" id="hintbody"></div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
         <button class="btn ghost" id="sc-prev">Back</button>
         <button class="btn" id="sc-next">Next scene</button>
@@ -368,7 +376,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 <div class="modal" id="modal"><div class="card" id="modal-card"></div></div>
 <div class="toast" id="toast"></div>
 <div class="fsgate" id="fsgate"><div class="card" style="max-width:460px"><h2>Lab paused</h2><p class="muted">Leaving fullscreen is recorded. Go back to fullscreen to continue. Your timer is still running.</p><button class="btn" id="fs-back">Back to fullscreen</button></div></div>
-<aside class="drawer" id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Lab sheet</h2><button class="btn ghost small" id="close-drawer">Close</button></div><div class="sheettext" id="sheet2"></div></aside>
+<aside class="drawer" id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Lab sheet</h2><button class="btn ghost small" id="close-drawer">Close</button></div><div class="sheettext" id="sheet2"></div><details class="sheet hintbox-d"><summary>💡 Petunjuk (Bahasa Melayu): contoh sebenar</summary><div id="drawer-hints"></div></details></aside>
 <canvas id="confetti"></canvas>
 
 <script>
@@ -467,6 +475,85 @@ const SCENES = [
 ];
 
 /* ================================================================
+   BM HINTS (Petunjuk Bahasa Melayu): real-world mini stories for
+   each relationship sentence. Shown only when the student opens them.
+   L/R = left/right items, k = links [left, right, label?], icon per side.
+   ================================================================ */
+const HINTS = [
+  [ { s: 'Each product belongs to exactly one group, and a group contains one or many products.',
+      L: { h: 'Produk', ic: ['🍰', '🍰', '🍞'], it: ['Kek Coklat', 'Kek Pandan', 'Roti Gandum'] }, R: { h: 'Kumpulan', ic: ['🎂', '🥖'], it: ['Kek', 'Roti'] },
+      k: [[0, 0], [1, 0], [2, 1]], tok: '🏷️',
+      bm: `Bayangkan rak di kedai. <b>Kek Coklat</b> diletak di rak <b>Kek</b> sahaja. Ia tidak boleh berada di rak Kek dan rak Roti pada masa yang sama. Jadi setiap produk masuk dalam <b>tepat satu</b> kumpulan. Rak Kek pula ada Kek Coklat dan Kek Pandan, maksudnya satu kumpulan ada <b>satu atau banyak</b> produk.` } ],
+  [ { s: 'A customer may or may not place any orders. A customer can place many orders, but each order belongs to exactly one customer.',
+      L: { h: 'Pelanggan', ic: '🧑', it: ['Ali', 'Siti', 'Ah Kim'] }, R: { h: 'Pesanan', ic: '🧾', it: ['#101', '#102', '#103'] },
+      k: [[0, 0], [0, 1], [1, 2]], tok: '🧾',
+      bm: `Ali datang hari Isnin dan buat pesanan <b>#101</b>, kemudian hari Jumaat buat pesanan <b>#102</b>, jadi seorang pelanggan boleh ada <b>banyak</b> pesanan. Ah Kim baru daftar dan belum pesan apa-apa, dan itu dibenarkan (<b>boleh tiada</b>). Tetapi resit #101 hanya ada nama Ali; satu pesanan milik <b>tepat seorang</b> pelanggan.` },
+    { s: 'Each order consists of one or more products, and each product belongs to exactly one order.',
+      L: { h: 'Pesanan', ic: '🧾', it: ['#101', '#102'] }, R: { h: 'Produk', ic: ['🍰', '🍪', '🥧'], it: ['Kek Coklat', 'Biskut Mentega', 'Pai Epal'] },
+      k: [[0, 0], [0, 1], [1, 2]], tok: '🛒',
+      bm: `Dalam pesanan <b>#101</b> ada Kek Coklat dan Biskut Mentega, jadi satu pesanan mengandungi <b>satu atau lebih</b> produk. Mengikut cerita ini, setiap produk itu tercatat dalam <b>tepat satu</b> pesanan sahaja (Pai Epal hanya dalam #102).` } ],
+  [ { s: 'A customer transacts at one or several areas, and an area may have several customers or none.',
+      L: { h: 'Pelanggan', ic: '🧑', it: ['Ali', 'Siti'] }, R: { h: 'Kawasan', ic: '📍', it: ['Utara', 'Tengah', 'Borneo'] },
+      k: [[0, 0], [0, 1], [1, 1]], tok: '🚗',
+      bm: `Ali tinggal di Pulau Pinang tetapi selalu outstation ke KL, jadi dia berurusan di kawasan <b>Utara</b> dan <b>Tengah</b> (<b>satu atau beberapa</b> kawasan). Kawasan Tengah ada ramai pelanggan. Kawasan <b>Borneo</b> baru dibuka dan belum ada pelanggan, dan itu dibenarkan (<b>boleh tiada</b>).` },
+    { s: 'Each salesperson administers exactly one area, and each area is administered by one or several salespersons.',
+      L: { h: 'Jurujual', ic: '💼', it: ['Amin', 'Mei Ling', 'Raju'] }, R: { h: 'Kawasan', ic: '📍', it: ['Utara', 'Tengah'] },
+      k: [[0, 0], [1, 1], [2, 1]], tok: '📋',
+      bm: `Amin hanya jaga kawasan <b>Utara</b>; dia tidak boleh jaga dua kawasan serentak (<b>tepat satu</b> kawasan). Kawasan Tengah sibuk, jadi ia dijaga oleh Mei Ling dan Raju (<b>seorang atau ramai</b> jurujual). Tiada kawasan yang dibiarkan tanpa jurujual.` } ],
+  [ { s: 'Each product is made from one or several raw materials, and each raw material is used in one or many products.',
+      L: { h: 'Produk', ic: ['🍰', '🍞'], it: ['Kek Coklat', 'Roti Gandum'] }, R: { h: 'Bahan mentah', ic: ['🌾', '🍬', '🍫'], it: ['Tepung', 'Gula', 'Koko'] },
+      k: [[0, 0], [0, 1], [0, 2], [1, 0]], tok: '🥄',
+      bm: `Untuk buat <b>Kek Coklat</b> kita perlukan tepung, gula dan koko, jadi satu produk dibuat daripada <b>satu atau beberapa</b> bahan. <b>Tepung</b> pula digunakan untuk Kek Coklat dan juga Roti Gandum, jadi satu bahan digunakan dalam <b>satu atau banyak</b> produk.` },
+    { s: 'A supplier may or may not supply a material, and it supplies at most one raw material. Every material is supplied by one or several suppliers. The supplier decides the price per unit.',
+      L: { h: 'Pembekal', ic: '🚚', it: ['S1', 'S2', 'S3', 'S4'] }, R: { h: 'Bahan mentah', ic: ['🌾', '🍬'], it: ['Tepung', 'Gula'] },
+      k: [[0, 0, 'RM2.50/kg'], [1, 0, 'RM2.40/kg'], [2, 1, 'RM3.00/kg']], tok: '📦',
+      bm: `Lori <b>S1</b> hanya hantar <b>tepung</b>, tidak pernah hantar gula. Setiap pembekal membekal <b>paling banyak satu</b> bahan (0 atau 1). <b>S4</b> baru berdaftar dan belum hantar apa-apa, dan itu dibenarkan. Tepung pula datang daripada S1 dan S2, jadi satu bahan dibekal oleh <b>seorang atau beberapa</b> pembekal. Setiap pembekal letak <b>harga seunit</b> sendiri: tepung S1 RM2.50/kg, tepung S2 RM2.40/kg.` } ],
+  [ { s: 'Each product is produced at one or more branches, and a branch may produce any number of products or none.',
+      L: { h: 'Cawangan', ic: '🏪', it: ['Batu Pahat', 'Johor Bahru', 'Kuala Lumpur'] }, R: { h: 'Produk', ic: ['🍰', '🍞'], it: ['Kek Coklat', 'Roti Gandum'] },
+      k: [[0, 0], [0, 1], [1, 1]], tok: '🔥',
+      bm: `<b>Roti Gandum</b> dibakar di Batu Pahat dan Johor Bahru, jadi satu produk dihasilkan di <b>satu atau lebih</b> cawangan. Batu Pahat bakar banyak jenis produk. Cawangan <b>Kuala Lumpur</b> hanya kedai jualan dan tidak membakar apa-apa, dan itu dibenarkan (<b>boleh tiada</b>).` },
+    { s: 'Workers work at one or several branches, and each branch employs one or many workers.',
+      L: { h: 'Pekerja', ic: '👩‍🍳', it: ['Aina', 'Badrul', 'Chong'] }, R: { h: 'Cawangan', ic: '🏪', it: ['Batu Pahat', 'Johor Bahru', 'Kuala Lumpur'] },
+      k: [[0, 0], [0, 1], [1, 0], [2, 2]], tok: '🕘',
+      bm: `<b>Aina</b> bertugas di Batu Pahat pada hari Isnin dan di Johor Bahru pada hari Khamis, jadi seorang pekerja bekerja di <b>satu atau beberapa</b> cawangan. Batu Pahat ada Aina dan Badrul; setiap cawangan ada <b>seorang atau ramai</b> pekerja.` },
+    { s: 'A worker may have many skills.',
+      L: { h: 'Pekerja', ic: '👩‍🍳', it: ['Aina'] }, R: { h: 'Kemahiran', ic: '⭐', it: ['Membakar', 'Menghias', 'Membungkus'] },
+      k: [[0, 0], [0, 1], [0, 2]], tok: '⭐',
+      bm: `Aina pandai <b>membakar</b>, <b>menghias</b> kek dan <b>membungkus</b>. Seorang pekerja boleh ada <b>lebih daripada satu</b> kemahiran, jadi fikirkan bagaimana nilai yang berulang untuk seorang pekerja ini patut disimpan.` },
+    { s: 'Each worker is supervised by exactly one supervisor (also a worker), and a supervisor may supervise one or many workers. Not every worker is a supervisor.',
+      L: { h: 'Penyelia (pekerja)', ic: '🧑‍💼', it: ['Aina', 'Badrul', 'Chong'] }, R: { h: 'Diselia (pekerja)', ic: '👩‍🍳', it: ['Badrul', 'Chong', 'Dewi'] },
+      k: [[0, 0], [0, 1], [1, 2]], tok: '👀',
+      bm: `Penyelia juga seorang <b>pekerja</b>, jadi kedua-dua belah ialah orang daripada senarai pekerja yang sama. <b>Badrul</b> hanya ada seorang ketua, iaitu Aina (<b>tepat satu</b> penyelia). Aina menyelia Badrul dan Chong (<b>seorang atau ramai</b>). <b>Chong</b> tidak menyelia sesiapa, kerana bukan semua pekerja ialah penyelia.` } ]
+];
+function hintSVG(h, uid) {
+  const n = Math.max(h.L.it.length, h.R.it.length), RH = 42, H0 = 34, Hh = H0 + n * RH + 6;
+  const yL = i => H0 + (n - h.L.it.length) * RH / 2 + i * RH, yR = i => H0 + (n - h.R.it.length) * RH / 2 + i * RH;
+  const used = { L: new Set(h.k.map(k => k[0])), R: new Set(h.k.map(k => k[1])) };
+  const t0 = .7, step = 1.1, tEnd = t0 + h.k.length * step;
+  const box = (x, y, txt, ic, side, i) => { const none = !used[side].has(i);
+    return `<g class="pop" style="animation-delay:${i * .12}s"><rect x="${x}" y="${y}" width="128" height="32" rx="12" fill="${side === 'L' ? '#EEE7FD' : '#FFF6D6'}" stroke="${none ? '#C9B6F2' : 'none'}" stroke-dasharray="${none ? '4 3' : ''}" stroke-width="2"/><text x="${x + 10}" y="${y + 21}" font-size="14">${Array.isArray(ic) ? ic[i] : ic}</text><text x="${x + 32}" y="${y + 21}" font-family="Fredoka" font-size="13" fill="#4A3550">${esc(txt)}</text></g>`
+      + (none ? `<g class="pop" style="animation-delay:${tEnd}s"><rect x="${side === 'L' ? x - 4 : x + 82}" y="${y - 9}" width="48" height="17" rx="8" fill="#FDE1EB"/><text x="${side === 'L' ? x + 20 : x + 106}" y="${y + 3}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">tiada</text></g>` : ''); };
+  let s = `<svg viewBox="0 0 400 ${Hh}" class="hsvg" role="img" aria-label="${esc(h.L.h + ' dan ' + h.R.h)}"><text x="74" y="18" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#7D6886">${esc(h.L.h)}</text><text x="326" y="18" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#7D6886">${esc(h.R.h)}</text>`;
+  h.k.forEach((k, j) => {
+    const a = [138, yL(k[0]) + 16], b = [262, yR(k[1]) + 16], d = `M${a[0]} ${a[1]} C200 ${a[1]} 200 ${b[1]} ${b[0]} ${b[1]}`, dl = t0 + j * step;
+    s += `<path d="${d}" fill="none" stroke="#F6A6C1" stroke-width="2.5" pathLength="100" class="hline" style="animation-delay:${dl}s"/>`
+      + `<text class="htok" style="offset-path:path('${d}');animation-delay:${dl}s" font-size="15" text-anchor="middle" dominant-baseline="central">${h.tok}</text>`;
+    if (k[2]) s += `<g class="pop" style="animation-delay:${dl + .8}s"><rect x="144" y="${a[1] - 9}" width="60" height="18" rx="9" fill="#fff" stroke="#F6A6C1"/><text x="174" y="${a[1] + 4}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10" fill="#D6668E">${esc(k[2])}</text></g>`;
+  });
+  h.L.it.forEach((t, i) => s += box(10, yL(i), t, h.L.ic, 'L', i));
+  h.R.it.forEach((t, i) => s += box(262, yR(i), t, h.R.ic, 'R', i));
+  return s + '</svg>';
+}
+function hintsHTML(si) {
+  return (HINTS[si] || []).map((h, j) => `<div class="hcard"><p class="hq">“${esc(h.s)}”</p><div class="hanim" data-h="${si}-${j}">${hintSVG(h)}</div><p class="hbm">${h.bm}</p><button class="tg hreplay" data-h="${si}-${j}" type="button">↻ Main semula animasi</button></div>`).join('');
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('.hreplay'); if (!r) return;
+  const [si, j] = r.dataset.h.split('-').map(Number), box = r.parentNode.querySelector('.hanim');
+  box.innerHTML = ''; void box.offsetWidth; box.innerHTML = hintSVG(HINTS[si][j]);
+});
+
+/* ================================================================
    STATE
    ================================================================ */
 const S = { cfg: null, student: null, phase: 'none', erd: { entities: [], rels: [] }, schema: { tables: [] }, t1Start: 0, t1End: 0, t2Start: 0, seq: 1, last: null };
@@ -562,6 +649,8 @@ function renderScene() {
   $('#stage').innerHTML = `<svg viewBox="0 0 600 380" role="img" aria-label="${esc(sc.t)}">${sc.svg()}</svg>`;
   $('#scene-title').textContent = `Scene ${U.scene + 1} · ${sc.t}`;
   $('#scene-text').innerHTML = sc.html;
+  $('#hintbox').classList.remove('on'); $('#hintbtn').textContent = '💡 Petunjuk (Bahasa Melayu)'; $('#hintbody').innerHTML = '';
+  $('#hintbox').style.display = (HINTS[U.scene] || []).length ? '' : 'none';
   $('#dots').innerHTML = SCENES.map((_, i) => `<i class="${i === U.scene ? 'on' : ''}" data-sc="${i}" title="Scene ${i + 1}"></i>`).join('');
   $('#sc-prev').disabled = U.scene === 0;
   const last = U.scene === SCENES.length - 1;
@@ -570,6 +659,12 @@ function renderScene() {
 $('#dots').addEventListener('click', e => { const d = e.target.closest('[data-sc]'); if (d) { U.scene = +d.dataset.sc; renderScene(); } });
 $('#sc-prev').onclick = () => { if (U.scene > 0) { U.scene--; renderScene(); } };
 $('#sc-play').onclick = renderScene;
+$('#hintbtn').onclick = () => {
+  const on = !$('#hintbox').classList.contains('on');
+  $('#hintbox').classList.toggle('on', on);
+  $('#hintbtn').textContent = on ? '🙈 Tutup petunjuk' : '💡 Petunjuk (Bahasa Melayu)';
+  $('#hintbody').innerHTML = on ? `<p class="muted" style="margin:0 0 10px;font-size:14px">Contoh kehidupan sebenar untuk bantu anda faham ayat dalam cerita ini.</p>` + hintsHTML(U.scene) : '';
+};
 $('#sc-next').onclick = () => {
   if (U.scene < SCENES.length - 1) { U.scene++; renderScene(); return; }
   if (U.storyMode !== 'lab') { show('home'); return; }
@@ -578,6 +673,7 @@ $('#sc-next').onclick = () => {
   api('apiStart', S.student.matric, S.student.name, S.student.cls).then(r => { if (r && r.ok) { S.t1Start = r.startedAt - (r.now - Date.now()); save(); startTimer(); } }).catch(() => {});
 };
 $('#open-drawer').onclick = () => $('#drawer').classList.add('on');
+$('.hintbox-d').addEventListener('toggle', e => { $('#drawer-hints').innerHTML = e.target.open ? HINTS.map((_, i) => hintsHTML(i)).join('') : ''; });
 $('#close-drawer').onclick = () => $('#drawer').classList.remove('on');
 
 function enterPhase() {
