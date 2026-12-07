@@ -242,6 +242,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
     <label for="in-name">Full name</label><input id="in-name" autocomplete="name" required>
     <label for="in-matric">Matric number</label><input id="in-matric" required>
     <label for="in-cls">Section</label><select id="in-cls" class="inp" required><option value="" disabled selected>Choose your section</option><option>Sec 1</option><option>Sec 2</option><option>Sec 3</option><option>Sec 4</option><option>Sec 5</option><option>Sec 6</option></select>
+    <p class="muted" id="cls-note" style="font-size:13px;margin:-6px 0 10px;display:none"></p>
     <div class="notice" style="border:2px solid #f4a3b8;background:#fff3f6;border-radius:14px;padding:12px 14px">
       <p style="margin:0 0 6px;font-weight:800;color:#c2577f">⚠️ Suspicious activity and AI use are recorded</p>
       <p style="margin:0 0 8px;font-size:14px">This lab runs in fullscreen and records suspicious activity during the task, such as switching tabs or windows, leaving fullscreen, copy and paste, right clicks, automated or AI tools controlling the page, clicks made by a script, unusual mouse patterns and a very high mark in very little time. Flagged submissions are reviewed by your lecturer, who may ask you to explain your answers.</p>
@@ -599,8 +600,25 @@ document.addEventListener('click', e => {
   show(to);
 });
 
+/* Login shows only the Sections that are open now. A student who already started can show all
+   Sections, so they can come back after their Section closes. */
+const ALL_SECS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6'];
+function fillSections(all) {
+  const open = S.cfg && Array.isArray(S.cfg.openSections) ? S.cfg.openSections : null;
+  const list = all || !open ? ALL_SECS : ALL_SECS.filter(v => open.indexOf(v) >= 0);
+  const cur = $('#in-cls').value;
+  $('#in-cls').innerHTML = `<option value="" disabled ${list.indexOf(cur) < 0 ? 'selected' : ''}>${list.length ? 'Choose your section' : 'No section is open right now'}</option>` + list.map(v => `<option ${v === cur ? 'selected' : ''}>${v}</option>`).join('');
+  const note = $('#cls-note');
+  if (!open || all) { note.style.display = 'none'; return; }
+  note.style.display = '';
+  note.innerHTML = (list.length ? 'Only Sections that are open now are listed.' : 'Your lecturer has not opened any Section yet.') + ' <a href="#" id="cls-all">I already started earlier</a>';
+  $('#cls-all').onclick = ev => { ev.preventDefault(); fillSections(true); };
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-go="login"]')) { fillSections(); api('apiConfig').then(c => { S.cfg = c; fillSections(); }).catch(() => {}); } });
+
 async function init() {
   try { S.cfg = await api('apiConfig'); } catch (e) { $('#home-msg').textContent = e.message || String(e); return; }
+  fillSections();
   if (!S.cfg.labOpen || (S.cfg.openSections && !S.cfg.openSections.length)) $('#home-msg').textContent = 'The lab is closed right now. You can still check your result.';
   else if (S.cfg.openSections) $('#home-msg').textContent = 'Open now: ' + S.cfg.openSections.join(', ');
   refreshHome();
