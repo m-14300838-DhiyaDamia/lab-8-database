@@ -371,24 +371,26 @@ function apiSetSection(pin, section, open) {
   sh.appendRow([String(section), !!open]); sh.getRange(sh.getLastRow(), 2).insertCheckboxes().setValue(!!open);
   return { ok: true, sections: sectionStates_(who) };
 }
-// Roster tab (optional): a student listed there may only use their own Section.
-// Students not in the list are not restricted.
-function rosterSection_(matric) {
+// Roster tab (optional): Matric No | Name | Section. Names are not checked (short names are fine).
+// A listed student may only use their own Section. A Section that has students in the Roster
+// only accepts matric numbers listed for it. Sections with nobody in the Roster are not restricted.
+function rosterMap_() {
   var c = CacheService.getScriptCache(), raw = c.get('roster');
   if (!raw) {
     var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_ROSTER), map = {};
     if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
-      var m = normMatric_(r[0]); if (m && String(r[2]).trim()) map[m] = String(r[2]).trim();
+      var m = normMatric_(r[0]), sec = String(r[2]).trim();
+      if (m && sec) map[m] = /^\d+$/.test(sec) ? 'Sec ' + sec : sec;
     });
     raw = JSON.stringify(map); try { c.put('roster', raw, 120); } catch (e) {}
   }
-  var sec = JSON.parse(raw)[normMatric_(matric)];
-  return sec ? (/^\d+$/.test(sec) ? 'Sec ' + sec : sec) : '';
+  return JSON.parse(raw);
 }
 function rosterWrong_(matric, cls) {
-  var sec = rosterSection_(matric);
-  if (!sec || secKey_(sec) === secKey_(cls)) return '';
-  return 'Your matric number is registered in ' + sec + ', not ' + (cls || 'this Section') + '. You can only take the lab in your own Section.';
+  var map = rosterMap_(), sec = map[normMatric_(matric)];
+  if (sec) return secKey_(sec) === secKey_(cls) ? '' : 'Your matric number is registered in ' + sec + ', not ' + (cls || 'this Section') + '. You can only take the lab in your own Section.';
+  var listed = Object.keys(map).some(function (m) { return secKey_(map[m]) === secKey_(cls); });
+  return listed ? 'Matric number ' + normMatric_(matric) + ' is not in the ' + cls + ' class list. Check that you typed your matric number exactly as registered, or tell your lecturer.' : '';
 }
 
 function sectionRows_() {
