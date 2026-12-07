@@ -8,6 +8,7 @@ var SHEET_SETTINGS = 'Settings';
 var SHEET_DASHBOARD = 'Dashboard';
 var SHEET_LECTURERS = 'Lecturers';
 var SHEET_SECTIONS = 'Sections';
+var SHEET_ROSTER = 'Roster';   // optional: Matric No | Name | Section. A listed student can only log in to that Section.
 var ALL_SECTIONS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4', 'Sec 5', 'Sec 6'];
 // Rows added to a new Lecturers tab (Name, PIN, Sections). PINs are typed in the sheet only.
 var DEFAULT_LECTURERS = [];
@@ -156,6 +157,7 @@ function apiCheckMatric(matric, cls) {
   if (!matric) return { ok: false, msg: 'Please enter your matric number.' };
   if (!settings_().LAB_OPEN) return { ok: false, msg: 'The lab is closed right now.' };
   if (!sectionOpen_(cls)) return { ok: false, msg: (cls || 'Your Section') + ' is not open right now. Your lecturer opens it at your lab time.' };
+  var wrong = rosterWrong_(matric, cls); if (wrong) return { ok: false, msg: wrong };
   if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted. Use "Check my result" instead.' };
   return { ok: true };
 }
@@ -170,6 +172,7 @@ function apiStart(matric, name, cls) {
   try {
     var props = PropertiesService.getScriptProperties(), k = 'start_' + matric;
     var t = Number(props.getProperty(k));
+    var wrong = rosterWrong_(matric, cls); if (wrong) return { ok: false, msg: wrong };
     if (!t && cls && !(settings_().LAB_OPEN && sectionOpen_(cls))) return { ok: false, msg: cls + ' is not open right now.' };
     if (!t) { t = Date.now(); props.setProperty(k, String(t)); }
     // Who started, for the lecturer's live counters (Section and which mission)
@@ -238,6 +241,7 @@ function apiSubmit(payload) {
     var matric = normMatric_(st.matric);
     if (!matric || !st.name) return { ok: false, msg: 'Missing name or matric number.' };
     if (findRow_(matric)) return { ok: false, already: true, msg: 'This matric number has already submitted.' };
+    var wrong = rosterWrong_(matric, st.cls); if (wrong) return { ok: false, msg: wrong + ' Your answer was not saved. Please tell your lecturer.' };
     // A Section closed during the lab still accepts work from students who started while it was open
     if (!sectionOpen_(st.cls) && !PropertiesService.getScriptProperties().getProperty('start_' + matric)) return { ok: false, msg: 'Your Section is closed. Your answer was not saved. Please tell your lecturer.' };
     var started = Number(PropertiesService.getScriptProperties().getProperty('start_' + matric));
@@ -367,6 +371,26 @@ function apiSetSection(pin, section, open) {
   sh.appendRow([String(section), !!open]); sh.getRange(sh.getLastRow(), 2).insertCheckboxes().setValue(!!open);
   return { ok: true, sections: sectionStates_(who) };
 }
+// Roster tab (optional): a student listed there may only use their own Section.
+// Students not in the list are not restricted.
+function rosterSection_(matric) {
+  var c = CacheService.getScriptCache(), raw = c.get('roster');
+  if (!raw) {
+    var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_ROSTER), map = {};
+    if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+      var m = normMatric_(r[0]); if (m && String(r[2]).trim()) map[m] = String(r[2]).trim();
+    });
+    raw = JSON.stringify(map); try { c.put('roster', raw, 120); } catch (e) {}
+  }
+  var sec = JSON.parse(raw)[normMatric_(matric)];
+  return sec ? (/^\d+$/.test(sec) ? 'Sec ' + sec : sec) : '';
+}
+function rosterWrong_(matric, cls) {
+  var sec = rosterSection_(matric);
+  if (!sec || secKey_(sec) === secKey_(cls)) return '';
+  return 'Your matric number is registered in ' + sec + ', not ' + (cls || 'this Section') + '. You can only take the lab in your own Section.';
+}
+
 function sectionRows_() {
   var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_SECTIONS); if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0]; })
