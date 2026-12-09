@@ -71,7 +71,8 @@ function maxMarks_(KEY) {
 var API_FUNCTIONS = {
   apiConfig: apiConfig, apiCheckMatric: apiCheckMatric, apiStart: apiStart, apiSubmit: apiSubmit, apiResult: apiResult,
   apiLeaderboard: apiLeaderboard, apiDashboard: apiDashboard, apiStudentWork: apiStudentWork, apiReports: apiReports, apiSetSetting: apiSetSetting,
-  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport, apiSetSection: apiSetSection
+  apiProgress: apiProgress, apiLive: apiLive, apiMyReport: apiMyReport, apiSetSection: apiSetSection,
+  apiAddTime: apiAddTime, apiMyTime: apiMyTime
 };
 
 function doGet(e) {
@@ -179,8 +180,27 @@ function apiStart(matric, name, cls) {
     var w = {}; try { w = JSON.parse(props.getProperty('live_' + matric) || '{}'); } catch (e) {}
     w.n = String(name || w.n || '').trim().slice(0, 80); w.c = String(cls || w.c || '').trim().slice(0, 20); w.m = w.m || 1;
     props.setProperty('live_' + matric, JSON.stringify(w));
-    return { ok: true, startedAt: t, now: Date.now() };
+    return { ok: true, startedAt: t, now: Date.now(), extra: Number(props.getProperty('extra_' + matric)) || 0 };
   } finally { lock.releaseLock(); }
+}
+
+// Extra minutes a lecturer gave one student (e.g. a toilet break). The student's page asks every 20 s.
+function apiMyTime(matric) {
+  matric = normMatric_(matric);
+  return { ok: true, extra: Number(PropertiesService.getScriptProperties().getProperty('extra_' + matric)) || 0 };
+}
+// Lecturer only: add (or take back) minutes for one student who has started
+function apiAddTime(pin, matric, minutes) {
+  var who = lect_(pin); if (!who) return { ok: false, msg: 'Wrong PIN.' };
+  matric = normMatric_(matric); minutes = Math.round(Number(minutes) || 0);
+  if (!matric || !minutes || Math.abs(minutes) > 60) return { ok: false, msg: 'Choose between 1 and 60 minutes.' };
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('start_' + matric)) return { ok: false, msg: 'This student has not started yet.' };
+  var w = {}; try { w = JSON.parse(props.getProperty('live_' + matric) || '{}'); } catch (e) {}
+  if (!canSee_(who, w.c)) return { ok: false, msg: 'This student is not in your Section.' };
+  var extra = Math.max(0, (Number(props.getProperty('extra_' + matric)) || 0) + minutes);
+  props.setProperty('extra_' + matric, String(extra));
+  return { ok: true, extra: extra };
 }
 
 // The student moved on to Mission 2 (for the lecturer's live counters)
@@ -207,12 +227,12 @@ function apiLive(pin, section) {
     if (k.indexOf('start_') !== 0) return;
     var m = k.slice(6), t = Number(props[k]), w = {};
     try { w = JSON.parse(props['live_' + m] || '{}'); } catch (e) {}
-    var sb = subm[m], c = sb ? sb.c : w.c, mins = Math.floor((now - t) / 60000);
+    var sb = subm[m], c = sb ? sb.c : w.c, mins = Math.floor((now - t) / 60000), ex = Number(props['extra_' + m]) || 0;
     if (!ok(c)) return;
     var b = bucket(c); b.started++;
-    var st = sb ? 'submitted' : limit && now - t > limit + 5 * 60000 ? 'timeUp' : Number(w.m) === 2 ? 'm2' : 'm1';
+    var st = sb ? 'submitted' : limit && now - t > limit + ex * 60000 + 5 * 60000 ? 'timeUp' : Number(w.m) === 2 ? 'm2' : 'm1';
     b[st]++;
-    active.push({ name: (sb && sb.n) || w.n || '', matric: m, cls: c || '', status: st, mins: mins });
+    active.push({ name: (sb && sb.n) || w.n || '', matric: m, cls: c || '', status: st, mins: mins, extra: ex });
   });
   // Submitted students with no start record (e.g. started before this feature) still count
   Object.keys(subm).forEach(function (m) {

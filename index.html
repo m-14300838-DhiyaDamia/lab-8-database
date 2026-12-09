@@ -693,7 +693,7 @@ $('#sc-next').onclick = () => {
   if (U.storyMode !== 'lab') { show('home'); return; }
   S.phase = 'm1'; S.t1Start = Date.now(); save(); goFullscreen(); enterPhase();
   // Use the start time recorded on the server, so a refresh or another computer cannot reset the clock.
-  api('apiStart', S.student.matric, S.student.name, S.student.cls).then(r => { if (r && r.ok) { S.t1Start = r.startedAt - (r.now - Date.now()); save(); startTimer(); } }).catch(() => {});
+  api('apiStart', S.student.matric, S.student.name, S.student.cls).then(r => { if (r && r.ok) { S.t1Start = r.startedAt - (r.now - Date.now()); S.extraMin = r.extra || 0; save(); startTimer(); } }).catch(() => {});
 };
 $('#open-drawer').onclick = () => $('#drawer').classList.add('on');
 $('.hintbox-d').addEventListener('toggle', e => { $('#drawer-hints').innerHTML = e.target.open ? HINTS.map((_, i) => hintsHTML(i)).join('') : ''; });
@@ -791,10 +791,21 @@ function askExplain(stage, next, timedOut) {
    TIMER
    ================================================================ */
 let timerI;
+let extraI;
+// Extra minutes from the lecturer (e.g. a toilet break), checked every 20 seconds
+function pollExtra() {
+  if (!S.student || !inMission()) return;
+  api('apiMyTime', S.student.matric).then(r => {
+    if (!r || !r.ok) return;
+    const before = S.extraMin || 0, now = Number(r.extra) || 0;
+    if (now !== before) { S.extraMin = now; save(); if (now > before) toast(`Your lecturer gave you ${now - before} more minute${now - before > 1 ? 's' : ''}.`); }
+  }).catch(() => {});
+}
 function startTimer() {
-  clearInterval(timerI);
+  clearInterval(timerI); clearInterval(extraI);
+  if (S.cfg.totalMinutes) { pollExtra(); extraI = setInterval(pollExtra, 20000); }
   const tick = () => {
-    const mins = S.cfg.totalMinutes;
+    const mins = S.cfg.totalMinutes + (Number(S.extraMin) || 0);
     const start = S.t1Start;
     if (!mins || !start) { $('#timer').style.display = 'none'; return; }
     $('#timer').style.display = 'flex';
@@ -1709,10 +1720,16 @@ async function loadLive() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:12px">
         <div><table class="t"><thead><tr><th>Section</th><th>Started</th><th>Mission 1</th><th>Mission 2</th><th>Submitted</th><th title="Started more than ${r.totalMinutes} min ago (plus 5 min) and nothing was submitted">Time up</th></tr></thead><tbody>${r.sections.map(b => row(b)).join('')}${r.sections.length > 1 ? row(t, 1) : ''}</tbody></table></div>
         <div><div style="display:flex;gap:6px;flex-wrap:wrap">${fb('prog', 'In progress', t.m1 + t.m2)}${fb('submitted', 'Submitted', t.submitted)}${fb('timeUp', 'Time up', t.timeUp)}${fb('all', 'All started', t.started)}</div>
-          <div style="max-height:260px;overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Status</th><th>Min</th></tr></thead><tbody>${shown.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td style="color:${ST[x.status][1]};font-weight:800">${ST[x.status][0]}</td><td class="n"${x.status !== 'submitted' && r.totalMinutes && x.mins >= r.totalMinutes - 5 ? ' style="color:#E5536F;font-weight:800"' : ''}>${x.mins == null || x.status === 'submitted' ? '' : x.mins}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No students here yet.</td></tr>'}</tbody></table></div></div>
+          <div style="max-height:260px;overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>Name</th><th>Matric</th><th>Section</th><th>Status</th><th>Min</th><th title="Give this student extra time, e.g. for a toilet break">Extra time</th></tr></thead><tbody>${shown.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.matric)}</td><td>${esc(x.cls)}</td><td style="color:${ST[x.status][1]};font-weight:800">${ST[x.status][0]}</td><td class="n"${x.status !== 'submitted' && r.totalMinutes && x.mins >= r.totalMinutes + (x.extra || 0) - 5 ? ' style="color:#E5536F;font-weight:800"' : ''}>${x.mins == null || x.status === 'submitted' ? '' : x.mins}</td><td style="white-space:nowrap">${x.extra ? `<b style="color:#6B5BD2">+${x.extra}</b> ` : ''}${x.status !== 'submitted' && r.totalMinutes ? `<button class="tg" data-add="${esc(x.matric)}" data-m="5" title="Add 5 minutes for ${esc(x.name)}">+5</button> <button class="tg" data-add="${esc(x.matric)}" data-m="10" title="Add 10 minutes for ${esc(x.name)}">+10</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No students here yet.</td></tr>'}</tbody></table></div></div>
       </div>`;
     $('#live').querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { U.liveF = b.dataset.lf; loadLive(); });
     $('#live-ref').onclick = loadLive;
+    $('#live').querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { const a = await api('apiAddTime', U.dashPin, b.dataset.add, +b.dataset.m); toast(a.ok ? `Added ${b.dataset.m} minutes for ${b.dataset.add} (extra now ${a.extra} min). Their timer updates within 20 seconds.` : a.msg); }
+      catch (e) { toast(e.message || String(e)); }
+      loadLive();
+    });
   } catch (e) {}
 }
 function renderDash(d, s) {
