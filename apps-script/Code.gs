@@ -311,6 +311,8 @@ function apiDashboard(pin, section) {
   d.section = section || '';
   d.who = who.name; d.allowed = who.all ? null : who.sections;
   d.sectionsOpen = sectionStates_(who);
+  // Class list in Roster tab order, so the Excel export follows the official student list
+  d.roster = rosterList_().filter(function (x) { return canSee_(who, x.cls) && (!section || secKey_(x.cls) === secKey_(section)); });
   return { ok: true, data: d, settings: publicSettings_() };
 }
 
@@ -405,6 +407,15 @@ function rosterMap_() {
     raw = JSON.stringify(map); try { c.put('roster', raw, 120); } catch (e) {}
   }
   return JSON.parse(raw);
+}
+// The Roster rows in the order they are listed (Matric No | Name | Section)
+function rosterList_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_ROSTER), out = [];
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    var m = normMatric_(r[0]), sec = String(r[2]).trim();
+    if (m) out.push({ matric: m, name: String(r[1] || '').trim(), cls: /^\d+$/.test(sec) ? 'Sec ' + sec : sec });
+  });
+  return out;
 }
 function rosterWrong_(matric, cls) {
   var map = rosterMap_(), sec = map[normMatric_(matric)];
@@ -508,6 +519,7 @@ function normName_(n) { return String(n || '').replace(/\s+/g, ' ').trim().toUpp
 function dashboardData_(rows) {
   init_();
   var d = { max: MAXES.total, integrity: { Green: 0, Yellow: 0, Red: 0 }, count: rows.length, avg: 0, high: 0, low: 0, bins: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], cats: [], classes: [], mistakes: [], students: [] };
+  d.erdMax = MAXES.erd; d.schemaMax = MAXES.schema;
   if (!rows.length) return d;
   var totals = rows.map(function (r) { return Number(r[6]) || 0; });
   d.avg = round1_(totals.reduce(function (a, b) { return a + b; }, 0) / rows.length);
