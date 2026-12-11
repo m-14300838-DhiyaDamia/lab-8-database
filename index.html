@@ -284,7 +284,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
   <button class="btn ghost small" id="open-drawer">Story &amp; lab sheet</button>
   <div class="timer" id="timer" title="Time left"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="17" fill="none" stroke="#EBDDE6" stroke-width="5"/><circle id="tring" cx="21" cy="21" r="17" fill="none" stroke="#F6A6C1" stroke-width="5" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="0"/></svg><span id="tleft">--:--</span></div>
   <div class="who" id="who"></div>
-  <button class="btn mint small" id="to-m2">Lock ERD &amp; go to Mission 2</button><button class="btn small" id="bar-submit" style="display:none">Submit to lecturer</button>
+  <button class="btn ghost small" id="back-m1" style="display:none">&larr; Back to Mission 1</button><button class="btn mint small" id="to-m2">Go to Mission 2</button><button class="btn small" id="bar-submit" style="display:none">Submit to lecturer</button>
 </header>
 
 <!-- ============ MISSION 1: ERD ============ -->
@@ -314,6 +314,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
       <div class="sec"><h3>Column pantry</h3><div id="colbank"></div></div>
       <div class="sec" style="display:flex;flex-direction:column;gap:8px">
         <button class="btn ghost small" id="peek">Peek at my ERD</button>
+        <button class="btn ghost small" id="back-m1b">&larr; Back to Mission 1 to fix my ERD</button>
         <button class="btn ghost small" id="fromerd">Create empty tables from my entities</button>
       </div>
     </aside>
@@ -708,6 +709,9 @@ function enterPhase() {
   $('#st2').className = S.phase === 'm2' ? 'on' : '';
   $('#st3').className = '';
   $('#to-m2').style.display = S.phase === 'm1' ? 'inline-flex' : 'none';
+  $('#to-m2').textContent = S.t2Start ? 'Back to Mission 2' : 'Go to Mission 2';
+  $('#back-m1').style.display = S.phase === 'm2' ? 'inline-flex' : 'none';
+  if (S.phase === 'm1' && S.t2Start) $('#st2').className = 'done';
   $('#bar-submit').style.display = S.phase === 'm2' ? 'inline-flex' : 'none';
   checkFs();
   startTimer();
@@ -1196,9 +1200,18 @@ function renderInspector() {
 
 $('#to-m2').onclick = () => {
   const missing = S.erd.rels.filter(r => !r.name || !r.cardA || !r.cardB).length;
-  confirmBox('Lock your ERD?', (missing ? `${missing} relationship(s) still have an empty name or cardinality. ` : '') + 'After this you cannot change the ERD. You can still peek at it while you build the schema.', 'Lock and continue', () => askExplain(0, goMission2));
+  const warn = missing ? `${missing} relationship(s) still have an empty name or cardinality. ` : '';
+  // Already been to Mission 2 (came back to fix the ERD): no second question, the schema is kept as it is
+  if (S.t2Start) { confirmBox('Back to Mission 2?', warn + 'Your tables are just as you left them. Update them if you changed entities or attributes in your ERD.', 'Go to Mission 2', goMission2); return; }
+  confirmBox('Ready for Mission 2?', warn + 'You can come back to Mission 1 to fix your ERD any time before you submit, while the timer is still running. You can also peek at your ERD while you build the schema.', 'Continue', () => askExplain(0, goMission2));
 };
-function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); if (S.student) api('apiProgress', S.student.matric, 2).catch(() => {}); }
+function goMission2() { S.phase = 'm2'; S.t1End = Date.now(); if (!S.t2Start) S.t2Start = Date.now(); U.sel = null; setTool('move'); save(); enterPhase(); if (S.student) api('apiProgress', S.student.matric, 2).catch(() => {}); }
+// Students may go back to fix the ERD while time is left. The schema tables are kept.
+function askBackM1() {
+  confirmBox('Go back to Mission 1?', 'You can change your ERD again. Your schema tables are kept, and the timer keeps running. Press "Back to Mission 2" at the top when you are done.', 'Back to Mission 1', goMission1);
+}
+function goMission1() { if (S.phase !== 'm2') return; S.phase = 'm1'; U.activeTable = null; igLog('back-to-mission-1'); save(); enterPhase(); if (S.student) api('apiProgress', S.student.matric, 1).catch(() => {}); }
+$('#back-m1').onclick = askBackM1; $('#back-m1b').onclick = askBackM1;
 
 /* ================================================================
    MISSION 2: SCHEMA
@@ -1318,7 +1331,7 @@ $('#bar-submit').onclick = askSubmit; $('#submit').onclick = askSubmit;
 let submitting = false;
 async function doSubmit() {
   if (submitting) return; submitting = true; clearInterval(timerI);
-  const t1 = (S.t1End || Date.now()) - S.t1Start, t2 = S.t2Start ? Date.now() - S.t2Start : 0;
+  const t1 = Date.now() - S.t1Start, t2 = 0; // total time from Mission 1 start (students may switch between missions)
   const clean = JSON.parse(JSON.stringify({ erd: S.erd, schema: S.schema }));
   layoutAttrs(clean.erd);
   const payload = { student: S.student, erd: clean.erd, schema: clean.schema, timeUsed: Math.round((t1 + t2) / 1000), integrity: igReport() };
