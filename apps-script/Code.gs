@@ -792,7 +792,7 @@ function gradeAnswer_(ans, KEY) {
   var bestS = null;
   var sm = KEY.marking.schema || {}, bestOf = sm.bestOf || KEY.schema.length, minFK = Math.min(bestOf, sm.minWithFK || 0);
   variants.forEach(function (tables) {
-    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK);
+    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK);
     // tables without any FK can fill at most (bestOf - minWithFK) of the counted places
     s.correct = Math.min(bestOf, s.correctFK + Math.min(s.correctPlain, bestOf - minFK));
     if (!bestS || s.correct > bestS.correct) bestS = s;
@@ -800,7 +800,7 @@ function gradeAnswer_(ans, KEY) {
   raw.schema = bestS.correct;
   if (KEY.marking.schemaCols) {
     var bestN = null;
-    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
+    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
     bestS = bestN;
     raw.schemaCols = pen ? Math.max(0, bestS.colsOk - bestS.extraTables) : bestS.colsOk;
     raw.schemaKeys = bestS.keysOk;
@@ -889,7 +889,7 @@ function explainCheck_(e, KEY) {
   out.ok = true; return out;
 }
 
-function gradeSchema_(studentTables, keyTables, requireFK) {
+function gradeSchema_(studentTables, keyTables, requireFK, looseCols) {
   var st = studentTables.map(function (t) {
     var cols = [], seen = {};
     (t.cols || []).forEach(function (c) { var k = lc_(c.name); if (!seen[k]) { seen[k] = 1; cols.push(c); } });
@@ -915,6 +915,14 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
     var extras = names.filter(function (n) { return !inList_(n, k.cols.concat(k.optional || [])); });
     var missingCols = k.cols.filter(function (n) { return !inList_(n, names); });
     var colScore = Math.max(0, (hits - extras.length) / k.cols.length);
+    if (looseCols) {
+      // "Correct columns" ignores foreign keys that are not part of the primary key (those are marked under PK and FK)
+      var fkOnly = (k.fk || []).filter(function (n) { return !inList_(n, k.pk); });
+      var kc = k.cols.filter(function (n) { return !inList_(n, fkOnly); });
+      var sc = t.cols.filter(function (c) { return !inList_(c.name, fkOnly) && !(c.fk && !c.pk && !inList_(c.name, kc)); }).map(function (c) { return c.name; });
+      var h2 = sc.filter(function (n) { return inList_(n, kc); }).length, x2 = sc.filter(function (n) { return !inList_(n, kc.concat(k.optional || [])); }).length;
+      colScore = kc.length ? Math.max(colScore, (h2 - x2) / kc.length) : colScore;
+    }
     var pkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.pk; }).map(function (c) { return c.name; }), k.pk);
     var fkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.fk; }).map(function (c) { return c.name; }), k.fk);
     res.tables += colScore; if (pkOk) res.pk++; if (fkOk) res.fk++;
@@ -984,3 +992,28 @@ function summary_(g) {
 }
 
 if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_, modelAnswer_: modelAnswer_, summary_: summary_, dashboardData_: dashboardData_, computeIntegrity_: computeIntegrity_, maxMarks_: maxMarks_, init_: init_ };
+
+/* One-off (11 Dec 2026): re-mark "Schema tables: correct columns" for every submission with the current AnswerKey.
+   Run remarkSchemaColumns to SEE the changes in the Execution log. Run remarkSchemaColumnsSAVE to write them.
+   Only that column changes; Schema and Total move by the same amount, so other manual edits are kept. */
+function remarkSchemaColumns() { return remarkSchemaCols_(false); }
+function remarkSchemaColumnsSAVE() { return remarkSchemaCols_(true); }
+function remarkSchemaCols_(save) {
+  init_();
+  var sh = sheet_(SHEET_SUBMISSIONS), n = sh.getLastRow() - 1; if (n < 1) return 'No submissions.';
+  var vals = sh.getRange(2, 1, n, HEADERS.length).getValues();
+  var ci = 7 + CATS.map(function (c) { return c[0]; }).indexOf('schemaCols');
+  var r2 = function (x) { return Math.round(x * 100) / 100; }, lines = [], count = 0;
+  vals.forEach(function (r, i) {
+    if (!r[2]) return;
+    var g; try { g = gradeAnswer_(JSON.parse(r[HEADERS.length - 1]), ANSWER_KEY); } catch (e) { lines.push('Row ' + (i + 2) + ' ' + r[2] + ': answer could not be read'); return; }
+    var nw = g.cats.schemaCols.score, old = Number(r[ci]) || 0, d = r2(nw - old);
+    if (!d) return;
+    count++;
+    var F = r2((Number(r[5]) || 0) + d), G = r2((Number(r[6]) || 0) + d);
+    lines.push(['Row ' + (i + 2), r[2], r[1], r[3], 'cols ' + old + '>' + nw, 'schema ' + r[5] + '>' + F, 'total ' + r[6] + '>' + G].join(' | '));
+    if (save) { sh.getRange(i + 2, ci + 1).setValue(nw); sh.getRange(i + 2, 6).setValue(F); sh.getRange(i + 2, 7).setValue(G); }
+  });
+  var msg = (save ? 'SAVED ' : 'PREVIEW (nothing saved) ') + count + ' rows change\n' + lines.join('\n');
+  Logger.log(msg); return msg;
+}
