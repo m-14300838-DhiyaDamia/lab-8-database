@@ -1538,16 +1538,31 @@ function loadSheetJS() {
   return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.appendChild(sc); });
 }
 async function downloadExcel(d) {
-  const head = ['Name', 'Matric No', 'Section', `ERD (${d.erdMax})`, `Schema (${d.schemaMax})`, `Total (${d.max})`]
-    .concat(d.cats.map((c, i) => `${c.label} (${(d.catMax || [])[i]})`))
+  const cats = d.cats || [];
+  const head = ['No.', 'Name', 'Matric No', 'Section', 'Status', `ERD (${d.erdMax})`, `Schema (${d.schemaMax})`, `Total (${d.max})`]
+    .concat(cats.map((c, i) => `${c.label} (${(d.catMax || [])[i]})`))
     .concat(['Time used (min)', 'Integrity', 'Integrity flags (for review, not proof)', 'Explanations (own words)', 'FK justifications', 'Submitted at']);
-  const rows = d.students.slice().sort((a, b) => String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)))
-    .map(x => [x.name, String(x.matric), x.cls, x.erd, x.schema, x.total].concat(x.cats || []).concat([x.time, x.integ, x.flags, x.expl, x.fkWhy || '', x.submitted]));
+  const nm = m => String(m == null ? '' : m).replace(/\s+/g, '').toUpperCase();
+  const marks = x => [x.erd, x.schema, x.total].concat(x.cats || []).concat([x.time, x.integ, x.flags, x.expl, x.fkWhy || '', x.submitted]);
+  const blank = () => new Array(head.length - 5).fill('');
+  const bySub = new Map(); (d.students || []).forEach(x => bySub.set(nm(x.matric), x));
+  const listed = new Set(), out = [];
+  /* Students in the class list (Roster tab), in the same order and with the same name, matric and section */
+  (d.roster || []).forEach(r => {
+    const k = nm(r.matric); if (listed.has(k)) return; listed.add(k);
+    const x = bySub.get(k);
+    out.push([r.name, r.matric, r.cls, x ? 'Submitted' : 'Not submitted'].concat(x ? marks(x) : blank()));
+  });
+  /* Anyone who submitted but is not in the class list goes at the end */
+  (d.students || []).filter(x => !listed.has(nm(x.matric)))
+    .sort((a, b) => String(a.cls).localeCompare(String(b.cls)) || String(a.name).localeCompare(String(b.name)))
+    .forEach(x => out.push([x.name, String(x.matric), x.cls, listed.size ? 'Submitted (not in class list)' : 'Submitted'].concat(marks(x))));
+  const rows = out.map((r, i) => [i + 1].concat(r));
   const base = 'Lab8-' + (d.section ? d.section.replace(/\s+/g, '') : 'AllSections') + '-' + new Date().toISOString().slice(0, 10);
   try {
     const X = await loadSheetJS();
     const ws = X.utils.aoa_to_sheet([head].concat(rows));
-    ws['!cols'] = head.map((h, i) => ({ wch: i === 0 ? 28 : i >= head.length - 3 ? 50 : Math.max(10, Math.min(24, h.length + 2)) }));
+    ws['!cols'] = head.map((h, i) => ({ wch: i === 0 ? 5 : i === 1 ? 44 : i === 4 ? 16 : i >= head.length - 3 ? 50 : Math.max(10, Math.min(24, h.length + 2)) }));
     ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, d.section ? d.section.slice(0, 31) : 'All sections');
     X.writeFile(wb, base + '.xlsx');
