@@ -288,7 +288,7 @@ function apiResult(matric, name) {
   if (normName_(data.student.name) !== normName_(name)) return { ok: false, msg: 'The name does not match this matric number.' };
   var g = gradeAnswer_(data, ANSWER_KEY);
   var s = settings_();
-  var out = { ok: true, student: data.student, result: summary_(g), release: s.RELEASE_ANSWERS };
+  var out = { ok: true, student: data.student, result: penSummary_(summary_(g), hit.row), release: s.RELEASE_ANSWERS };
   if (out.release) out.video = answerVideo_(s);
   if (out.release) out.review = { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) };
   return out;
@@ -327,7 +327,7 @@ function apiStudentWork(pin, matric) {
   if (!hit || !canSee_(who, hit.row[3])) return { ok: false, msg: 'No submission found for this matric number.' };
   var data = JSON.parse(hit.row[HEADERS.length - 1]);
   var g = gradeAnswer_(data, ANSWER_KEY);
-  return { ok: true, student: data.student, result: summary_(g), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
+  return { ok: true, student: data.student, result: penSummary_(summary_(g), hit.row), review: { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) } };
 }
 
 // Which lecturer a PIN belongs to: the main LECTURER_PIN sees everything; PINs in the Lecturers tab see their Sections
@@ -378,7 +378,7 @@ function reportOf_(r, lecturerCopy) {
   var data = {}; try { data = JSON.parse(r[HEADERS.length - 1]); } catch (e) { }
   var g = gradeAnswer_(data, ANSWER_KEY);
   var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
-  var o = { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: summary_(g), erd: data.erd || { entities: [], rels: [] },
+  var o = { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: penSummary_(summary_(g), r), erd: data.erd || { entities: [], rels: [] },
     schema: data.schema || { tables: [] }, explain: ((data.integrity || {}).explain || []).map(function (e) { return { q: e.q, a: e.a || '' }; }),
     time: Number(r[COL_TIME]) || 0, submitted: ts, lecturer: lecturerFor_(r[3]) };
   if (lecturerCopy) { o.integ = String(r[COL_INTEG] || ''); o.flags = String(r[COL_FLAGS] || ''); }
@@ -514,7 +514,7 @@ function allRows_() {
   init_();
   var sh = sheet_(SHEET_SUBMISSIONS);
   if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues().filter(function (r) { return r[2]; });
+  return sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues().filter(function (r) { return r[2]; }).map(penRow_);
 }
 
 function findRow_(matric) {
@@ -554,7 +554,8 @@ function dashboardData_(rows) {
     var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
     return { name: r[1], matric: r[2], cls: r[3], erd: Number(r[4]), schema: Number(r[5]), total: Number(r[6]),
       cats: CATS.map(function (c, i) { return Number(r[7 + i]) || 0; }), submitted: ts,
-      fkWhy: fkWhy_(r[HEADERS.length - 1]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || '') };
+      fkWhy: fkWhy_(r[HEADERS.length - 1]), time: Number(r[COL_TIME]), integ: String(r[COL_INTEG] || ''), flags: String(r[COL_FLAGS] || ''), expl: String(r[COL_EXPL] || ''),
+      pen: r.pen ? r.pen.marks : 0, penWhy: r.pen ? r.pen.reason : '' };
   });
   d.erdMax = MAXES.erd; d.schemaMax = MAXES.schema;
   d.catMax = CATS.map(function (c) { return MAXES.cats[c[0]]; });
@@ -995,3 +996,33 @@ function summary_(g) {
 }
 
 if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_, modelAnswer_: modelAnswer_, summary_: summary_, dashboardData_: dashboardData_, computeIntegrity_: computeIntegrity_, maxMarks_: maxMarks_, init_: init_ };
+
+/* ---------- Penalties (lecturer-decided mark deductions) ----------
+   Tab "Penalties": Matric No | Name | Section | Marks deducted | Reason | Total before | Total after
+   Only Matric No, Marks deducted and Reason are used. The Submissions tab keeps the original marks;
+   the penalty is taken off the Total everywhere (dashboard, Excel, leaderboard, student result, PDF cover). */
+var SHEET_PENALTIES = 'Penalties';
+function penaltyMap_() {
+  if (penaltyMap_.cache) return penaltyMap_.cache;
+  var sh = SpreadsheetApp.getActive().getSheetByName(SHEET_PENALTIES), map = {};
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {
+    var m = normMatric_(r[0]), n = Math.abs(Number(r[3]) || 0); if (!m || !n) return;
+    var p = map[m] || (map[m] = { marks: 0, reason: '' });
+    p.marks = Math.round((p.marks + n) * 100) / 100;
+    var why = String(r[4] || '').trim(); if (why) p.reason = p.reason ? p.reason + '; ' + why : why;
+  });
+  return (penaltyMap_.cache = map);
+}
+// Used by allRows_: the Total column (index 6) is shown after the penalty, and the row remembers it as .pen
+function penRow_(r) {
+  var p = penaltyMap_()[normMatric_(r[2])]; if (!p) return r;
+  var c = r.slice(); c.pen = p; c[6] = Math.max(0, Math.round(((Number(r[6]) || 0) - p.marks) * 100) / 100); return c;
+}
+// Adds the penalty to a marks summary (from summary_) and lowers its total
+function penSummary_(res, row) {
+  var p = row && row.pen; if (!p) return res;
+  res.penalty = { marks: p.marks, reason: p.reason };
+  res.totalBefore = res.total;
+  res.total = Math.max(0, Math.round((Number(res.total) - p.marks) * 100) / 100);
+  return res;
+}
