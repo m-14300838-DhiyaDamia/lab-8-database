@@ -18,6 +18,7 @@ var DEFAULT_SETTINGS = [
   ['LAB_OPEN', true, 'Master switch. Untick to close the lab for everyone. When ticked, each Section must also be ticked Open in the Sections tab (or on the dashboard).'],
   ['RELEASE_ANSWERS', false, 'Tick to let students see the correct answers and their mistakes.'],
   ['SHOW_LEADERBOARD', false, 'Tick to show the class leaderboard to students.'],
+  ['ANSWER_VIDEO', '', 'Paste the Google Drive link of the answer video (Share: Anyone with the link, Viewer). Students see it on their result page only when RELEASE_ANSWERS is ticked. Leave empty for no video.'],
   ['LEADERBOARD_SIZE', 10, 'How many students to show on the leaderboard.'],
   ['TOTAL_MINUTES', 90, 'Total time for both missions (ERD + schema), counted from when the student starts Mission 1 (1 hour 30 minutes from Mission 1 to submit; the 10-minute tutorial is watched before logging in and is not timed). Put 0 for no timer.'],
   ['FK_JUSTIFY', 2, 'How many foreign keys each student must justify in Mission 2 before submitting. Each justification counts for marks (see AnswerKey.gs), so it cannot go below that number.'],
@@ -275,7 +276,7 @@ function apiSubmit(payload) {
     var sub = sheet_(SHEET_SUBMISSIONS);
     sub.appendRow(row);
     sub.getRange(sub.getLastRow(), COL_INTEG + 1).setBackground({ Green: '#E3F7EF', Yellow: '#FFF6D6', Red: '#FDE3E8' }[ig.level]);
-    return { ok: true, result: summary_(g), release: s.RELEASE_ANSWERS };
+    return { ok: true, result: summary_(g), release: s.RELEASE_ANSWERS, video: s.RELEASE_ANSWERS ? answerVideo_(s) : '' };
   } finally { lock.releaseLock(); }
 }
 
@@ -286,7 +287,9 @@ function apiResult(matric, name) {
   var data = JSON.parse(hit.row[HEADERS.length - 1]);
   if (normName_(data.student.name) !== normName_(name)) return { ok: false, msg: 'The name does not match this matric number.' };
   var g = gradeAnswer_(data, ANSWER_KEY);
-  var out = { ok: true, student: data.student, result: summary_(g), release: settings_().RELEASE_ANSWERS };
+  var s = settings_();
+  var out = { ok: true, student: data.student, result: summary_(g), release: s.RELEASE_ANSWERS };
+  if (out.release) out.video = answerVideo_(s);
   if (out.release) out.review = { detail: g.detail, erd: data.erd, schema: data.schema, model: modelAnswer_(ANSWER_KEY) };
   return out;
 }
@@ -346,6 +349,14 @@ function lecturers_() {
 }
 function secKey_(x) { return String(x || '').replace(/\s+/g, '').toLowerCase(); }
 function canSee_(who, sec) { return who.all || who.sections.some(function (x) { return secKey_(x) === secKey_(sec); }); }
+// Answer video (ANSWER_VIDEO setting): a Google Drive share link turned into its player link.
+// Only sent to students after RELEASE_ANSWERS, because the video shows the answers.
+function answerVideo_(s) {
+  var v = String(s.ANSWER_VIDEO || '').trim(); if (!v) return '';
+  var m = v.match(/\/d\/([\w-]{20,})/) || v.match(/[?&]id=([\w-]{20,})/);
+  if (m) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+  return /^https:\/\//.test(v) ? v : '';
+}
 function publicSettings_() { var s = settings_(); delete s.LECTURER_PIN; return s; }
 
 // Lecturer name for a Section, from the Lecturers tab ("Sec 1, Sec 2 = Name; Sec 4 = Name")
