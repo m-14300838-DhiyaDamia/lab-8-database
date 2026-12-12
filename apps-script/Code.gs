@@ -709,6 +709,8 @@ function gradeAnswer_(ans, KEY) {
     // On a composite entity the parent keys are drawn as its key attributes: they are expected, not extra
     if (r.assoc && entById[r.a] && entById[r.b]) {
       var pk = {}; [entById[r.a], entById[r.b]].forEach(function (e) { (e.attrs || []).forEach(function (a) { if (a.key) pk[up_(a.name)] = 1; }); });
+      // the model keys of the parents too, so a key the student forgot to underline on the parent is not penalised twice. ros, 13 Dec 2026
+      [up_(entById[r.a].name), up_(entById[r.b].name)].forEach(function (n) { ((KEY.entities[n] || {}).key || []).forEach(function (x) { pk[up_(x)] = 1; }); });
       rattrs = rattrs.filter(function (n) { return !pk[up_(n)]; });
     }
     if (idx < 0) {
@@ -904,6 +906,9 @@ function explainCheck_(e, KEY) {
   if (!onCase) { out.why = 'It does not name any entity, table or attribute from the case study.'; return out; }
   var terms = ['one', 'many', '1:m', 'm:n', '1:1', 'cardinality', 'optional', 'mandatory', 'circle', 'participat', 'key', 'unique', 'identif', 'attribute',
     'multivalued', 'recursive', 'unary', 'composite', 'table', 'column', 'primary', 'foreign', 'pk', 'fk', 'references', 'refer', 'relationship', 'entity'];
+  // plain words with the same meaning (optional / many / linking), ros, 13 Dec 2026
+  var plain = ['may or may not', 'may not', 'not all', 'not a must', 'does not have to', 'a lot of', 'connect'];
+  if (plain.some(function (w) { return text.indexOf(' ' + w) >= 0; })) { out.ok = true; return out; }
   if (!terms.some(function (w) { return w.length <= 3 ? text.indexOf(' ' + w + ' ') >= 0 : text.indexOf(w) >= 0; })) { out.why = 'It does not explain using ERD or schema ideas (cardinality, keys, tables...).'; return out; }
   out.ok = true; return out;
 }
