@@ -184,6 +184,7 @@ textarea{font:16px/1.5 Nunito,sans-serif;width:100%;min-height:120px;padding:12p
 tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 @media(max-width:1000px){.mgrid{grid-template-columns:minmax(0,1fr);height:auto}.canvasbox{height:70vh}.rvgrid,.res,.story,.hero,.dgrid{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sfb{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:#7A3B2E}.sfb li{margin:2px 0}
 </style>
 </head>
 <body>
@@ -1485,7 +1486,7 @@ function renderReview() {
       const td = d.tables[t.id] || { ok: false, hint: 'Not marked' }; const mt = MT.find(x => x.name === t.name), catOk = mt ? mt.cat === t.cat : null;
       return `<div class="tcard" style="border-color:${td.ok ? (td.pkOk && td.fkOk && !td.extraCols.length && !td.missingCols.length ? 'var(--mint)' : '#FFC7A8') : 'var(--red2)'}"><b class="fred">${esc(t.name || '(no name)')}</b>
         <div class="notation">${esc(t.name || 'TABLE')}(${t.cols.map((c, i) => { const cd = td.cols && td.cols[i]; let s = keyMark(esc(c.name), c.pk, c.fk); return `<span class="${cd ? (cd.ok ? 'col-ok' : 'col-bad') : ''}">${s}</span>`; }).join(', ')})</div>
-        ${td.ok ? `<p style="font-size:13px;margin:8px 0 0"><span class="${(td.extraCols || []).length || (td.missingCols || []).length ? 'bad' : 'ok'}">Columns ${(td.extraCols || []).length || (td.missingCols || []).length ? '✗' : '✓'}</span> · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>${catOk != null ? `<p style="font-size:13px;margin:4px 0 0" class="${catOk ? 'ok' : 'bad'}">Category: ${esc(SCAT_SHORT[t.cat] || 'not chosen')} ${catOk ? '✓' : '✗ (model: ' + esc(SCAT_SHORT[mt.cat]) + ')'}</p>` : ''}` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}</div>`;
+        ${td.ok ? `<p style="font-size:13px;margin:8px 0 0">${(() => { const cOk = td.colsOk !== undefined ? td.colsOk : !((td.extraCols || []).length || (td.missingCols || []).length); return `<span class="${cOk ? 'ok' : 'bad'}">Columns ${cOk ? '✓' : '✗'}</span>`; })()} · <span class="${td.pkOk ? 'ok' : 'bad'}">PK ${td.pkOk ? '✓' : '✗'}</span> · <span class="${td.fkOk ? 'ok' : 'bad'}">FK ${td.fkOk ? '✓' : '✗'}</span>${td.missingCols.length ? ` · missing: ${esc(td.missingCols.join(', '))}` : ''}</p><p style="font-size:13px;margin:4px 0 0">Model: <code>${fmtModel(td.expected)}</code></p>${catOk != null ? `<p style="font-size:13px;margin:4px 0 0" class="${catOk ? 'ok' : 'bad'}">Category: ${esc(SCAT_SHORT[t.cat] || 'not chosen')} ${catOk ? '✓' : '✗ (model: ' + esc(SCAT_SHORT[mt.cat]) + ')'}</p>` : ''}` : `<p class="bad" style="font-size:13px">${esc(td.hint)}</p>`}${(() => { const f = schemaFbFor(d, R.schema.tables || [], t); return f && !f.ok ? `<ul class="sfb">${f.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''; })()}</div>`;
     }).join('')}</div>${(R.schema.fkWhy || []).filter(j => j.fk).length ? `<div class="fkwhy"><b>Foreign key justifications</b>${R.schema.fkWhy.filter(j => j.fk).map((j, k) => { const m = (d.fkJustify || []).find(x => x.fk === j.fk); return `<p style="margin:6px 0 0">${m ? (m.ok ? '✅ ' : '❌ ') : ''}<b>${k + 1}. ${esc(j.fk)}</b>: ${esc(j.why || '')}${m && !m.ok ? `<br><span class="muted" style="font-size:13px">${esc(m.why)}</span>` : ''}</p>`; }).join('')}</div>` : ''}<div class="twocol"><div><h3>${U.rvLect ? 'Student' : 'Your'} relational schema</h3>${groupedSchemaHTML(R.schema.tables || [])}</div><div><h3>Model relational schema</h3>${groupedSchemaHTML(MT)}</div></div>`;
   }
   const r = S.last.result;
@@ -1506,6 +1507,7 @@ function renderReview() {
     ${relIssues ? `<p><b>Relationships</b></p><ul>${relIssues}</ul>` : ''}
     ${d.missingRels.length ? `<p><b>Missing relationships</b></p><ul>${d.missingRels.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <p><b>Special elements</b></p><ul>${d.special.map(s => `<li class="${s.ok ? 'ok' : 'bad'}">${s.ok ? '✓' : '✗'} ${esc(s.label)}</li>`).join('')}</ul>
+    ${d.schemaFb && d.schemaFb.general.length ? `<p><b>Relational schema</b></p><ul>${d.schemaFb.general.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${d.missingTables.length ? `<p><b>Missing tables</b></p><ul style="font-family:ui-monospace,Menlo,monospace;font-size:13px">${d.missingTables.map(x => `<li>${fmtModel(x)}</li>`).join('')}</ul>` : ''}`;
 }
 
@@ -1545,6 +1547,8 @@ function groupedSchemaHTML(tables) {
   return `<div class="sgroup">${groupTables(tables).map(g => `<p class="sh">${esc(g.h)}:</p>${g.list.map(t => `<p class="sl">${esc(t.name || '(no name)')} (${t.cols.map(c => c.opt ? `[${keyMark(esc(c.name), c.pk, c.fk)}]` : keyMark(esc(c.name), c.pk, c.fk)).join(', ')})</p>`).join('')}${schemaNotes(g.k, g.list, all).map(n => `<p class="sn">${esc(n)}</p>`).join('')}`).join('')}
     <p class="sleg"><u>Underline</u> = primary key · <span class="fkx">dashed underline</span> = foreign key (not part of the primary key)</p></div>`;
 }
+/* Feedback for one student table (same order as the student's tables) */
+function schemaFbFor(d, tables, t) { const fb = d && d.schemaFb; return fb ? fb.tables.find(x => x.id === t.id) || null : null; }
 function modelTables(R) { return (R.detail.modelSchema || []).map(parseModelTable).map(t => Object.assign(t, { cat: modelCat(t, R.model) })); }
 
 function keyMark(name, pk, fk) { return pk ? `<u>${name}</u>` : fk ? `<span class="fkx">${name}</span>` : name; }
@@ -1698,6 +1702,15 @@ async function buildReport(r, cfg) {
     y += 3;
   });
   doc.setFont('times', 'italic'); doc.setFontSize(9.5); need(6); doc.text('Underline = primary key, dashed underline = foreign key (not part of the primary key).', L, y); y += 8;
+  if (r.schemaFb && (r.schemaFb.tables.length || r.schemaFb.general.length)) {
+    H('Feedback on the relational schema');
+    r.schemaFb.tables.forEach(f => {
+      need(12); P(`${f.name}   (${f.marks.replace(/·/g, '|')})`, { bold: true });
+      f.notes.forEach(n => P('• ' + n, { indent: 4 })); y += 1.5;
+    });
+    if (r.schemaFb.general.length) { y += 1; P('Overall', { bold: true }); r.schemaFb.general.forEach(n => P('• ' + n, { indent: 4 })); }
+    y += 3;
+  }
   const fk = Array.isArray(r.schema && r.schema.fkWhy) ? r.schema.fkWhy.filter(j => j && j.fk) : [];
   H('Foreign key justifications');
   if (fk.length) fk.forEach((j, i) => { P(`${i + 1}. ${j.fk}`, { bold: true }); P(j.why || '-', { indent: 5 }); y += 1.5; }); else P('None given.', { italic: true });

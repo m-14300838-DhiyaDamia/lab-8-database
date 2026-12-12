@@ -380,7 +380,7 @@ function reportOf_(r, lecturerCopy) {
   var ts = r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : String(r[0] || '');
   var o = { student: { name: String(r[1]), matric: String(r[2]), cls: String(r[3]) }, result: penSummary_(summary_(g), r), erd: data.erd || { entities: [], rels: [] },
     schema: data.schema || { tables: [] }, explain: ((data.integrity || {}).explain || []).map(function (e) { return { q: e.q, a: e.a || '' }; }),
-    time: Number(r[COL_TIME]) || 0, submitted: ts, lecturer: lecturerFor_(r[3]) };
+    time: Number(r[COL_TIME]) || 0, submitted: ts, lecturer: lecturerFor_(r[3]), schemaFb: g.detail.schemaFb || null };
   if (lecturerCopy) { o.integ = String(r[COL_INTEG] || ''); o.flags = String(r[COL_FLAGS] || ''); }
   return o;
 }
@@ -804,7 +804,7 @@ function gradeAnswer_(ans, KEY) {
   var bestS = null;
   var sm = KEY.marking.schema || {}, bestOf = sm.bestOf || KEY.schema.length, minFK = Math.min(bestOf, sm.minWithFK || 0);
   variants.forEach(function (tables) {
-    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK);
+    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK);
     // tables without any FK can fill at most (bestOf - minWithFK) of the counted places
     s.correct = Math.min(bestOf, s.correctFK + Math.min(s.correctPlain, bestOf - minFK));
     if (!bestS || s.correct > bestS.correct) bestS = s;
@@ -812,12 +812,13 @@ function gradeAnswer_(ans, KEY) {
   raw.schema = bestS.correct;
   if (KEY.marking.schemaCols) {
     var bestN = null;
-    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
+    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
     bestS = bestN;
     raw.schemaCols = pen ? Math.max(0, bestS.colsOk - bestS.extraTables) : bestS.colsOk;
     raw.schemaKeys = bestS.keysOk;
   }
   detail.tables = bestS.detail; detail.missingTables = bestS.missing; detail.modelSchema = bestS.model;
+  detail.schemaFb = schemaFeedback_(sch.tables || [], bestS.detail, KEY);
   mistakes = mistakes.concat(bestS.mistakes);
 
   /* ---- Foreign key justifications (auto-marked) ---- */
@@ -901,7 +902,7 @@ function explainCheck_(e, KEY) {
   out.ok = true; return out;
 }
 
-function gradeSchema_(studentTables, keyTables, requireFK) {
+function gradeSchema_(studentTables, keyTables, requireFK, looseCols) {
   var st = studentTables.map(function (t) {
     var cols = [], seen = {};
     (t.cols || []).forEach(function (c) { var k = lc_(c.name); if (!seen[k]) { seen[k] = 1; cols.push(c); } });
@@ -927,6 +928,14 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
     var extras = names.filter(function (n) { return !inList_(n, k.cols.concat(k.optional || [])); });
     var missingCols = k.cols.filter(function (n) { return !inList_(n, names); });
     var colScore = Math.max(0, (hits - extras.length) / k.cols.length);
+    if (looseCols) {
+      // "Correct columns" ignores foreign keys that are not part of the primary key (those are marked under PK and FK)
+      var fkOnly = (k.fk || []).filter(function (n) { return !inList_(n, k.pk); });
+      var kc = k.cols.filter(function (n) { return !inList_(n, fkOnly); });
+      var sc = t.cols.filter(function (c) { return !inList_(c.name, fkOnly) && !(c.fk && !c.pk && !inList_(c.name, kc)); }).map(function (c) { return c.name; });
+      var h2 = sc.filter(function (n) { return inList_(n, kc); }).length, x2 = sc.filter(function (n) { return !inList_(n, kc.concat(k.optional || [])); }).length;
+      colScore = kc.length ? Math.max(colScore, (h2 - x2) / kc.length) : colScore;
+    }
     var pkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.pk; }).map(function (c) { return c.name; }), k.pk);
     var fkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.fk; }).map(function (c) { return c.name; }), k.fk);
     res.tables += colScore; if (pkOk) res.pk++; if (fkOk) res.fk++;
@@ -936,7 +945,7 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
     if (!pkOk) res.mistakes.push('Wrong primary key in table: ' + k.name);
     if (!fkOk && requireFK) res.mistakes.push('Wrong foreign key in table: ' + k.name);
     res.detail[t.id] = {
-      ok: true, counted: counted, matched: k.name, extraCols: extras, missingCols: missingCols, pkOk: pkOk, fkOk: fkOk,
+      ok: true, counted: counted, colsOk: colScore >= 1, matched: k.name, extraCols: extras, missingCols: missingCols, pkOk: pkOk, fkOk: fkOk,
       cols: t.cols.map(function (c) { return { name: c.name, ok: inList_(c.name, k.cols.concat(k.optional || [])), pkOk: !!c.pk === inList_(c.name, k.pk), fkOk: !!c.fk === inList_(c.name, k.fk) }; }),
       expected: schemaText_(k)
     };
@@ -951,6 +960,93 @@ function gradeSchema_(studentTables, keyTables, requireFK) {
   res.tables = Math.max(0, res.tables);
   res.model = keyTables.map(schemaText_);
   return res;
+}
+
+/* Plain-language feedback on the relational schema, per student table and overall (shown in the review and the PDF report).
+   It only explains; marks come from gradeSchema_. */
+function schemaFeedback_(studentTables, det, KEY) {
+  var K = KEY.schema, byName = {};
+  K.forEach(function (k) { byName[k.name] = k; });
+  var refOf = function (col) {
+    var f = (KEY.fkRefs || {})[lc_(col)]; if (f) return f;
+    var t = K.filter(function (k) { return k.pk.length === 1 && lc_(k.pk[0]) === lc_(col); })[0]; return t ? t.name : '';
+  };
+  var isComp = function (k) { return k.pk.length >= 2 && k.pk.every(function (c) { return inList_(c, k.fk); }); };
+  var multiOf = function (k) { return k.pk.length >= 2 && !isComp(k) ? k.pk.filter(function (c) { return !inList_(c, k.fk); }) : []; };
+  var parents = function (k) { return k.fk.map(refOf).filter(String); };
+  var plain = function (k) { return k.name + '(' + k.cols.join(', ') + ')'; };
+  var compFor = function (a, b) { return K.filter(function (k) { if (!isComp(k)) return false; var p = parents(k); return p.indexOf(a) >= 0 && p.indexOf(b) >= 0; })[0]; };
+  var rules = {}, out = { tables: [], general: [] }, penX = KEY.penaliseExtras !== false, explained = {};
+  (studentTables || []).forEach(function (t) {
+    var td = det[t.id], tName = t.name || '(no name)', notes = [];
+    var k;
+    if (!td || !td.ok) {
+      var hint = (KEY.wrongEntityHints || {})[up_(t.name)], same = byName[up_(t.name)];
+      rules.extra = (rules.extra || 0) + 1;
+      if (!same) {
+        notes.push('This table is not in the model answer, so it gets no marks' + (penX ? ' (and 0.5 is taken off the columns mark).' : '.') + (hint ? ' ' + hint : ''));
+        out.tables.push({ id: t.id, name: tName, ok: false, marks: 'Columns 0 / 0.5 · PK and FK 0 / 0.5', notes: notes }); return;
+      }
+      notes.push('The columns are too different from ' + same.name + ' in the model answer, so this table could not be matched and gets no marks (and 0.5 is taken off the columns mark). The model is ' + plain(same) + '.');
+      k = same; td = { pkOk: false, fkOk: false, colsOk: false }; explained[k.name] = 1;
+    } else k = byName[td.matched];
+    if (!k) return;
+    var allK = k.cols.concat(k.optional || []), names = (t.cols || []).map(function (c) { return c.name; });
+    var own = k.pk.length === 1 ? k.pk[0] : '';
+    if (up_(t.name) !== k.name) notes.push('This table matches ' + k.name + ' in the model answer (check the table name).');
+    // columns that should not be here
+    (t.cols || []).forEach(function (c) {
+      if (inList_(c.name, allK)) return;
+      var R = refOf(c.name), RK = byName[R];
+      if (R && RK && R !== k.name) {
+        if (own && inList_(own, RK.fk)) { rules.side = 1; notes.push(c.name + ' should not be here. ' + k.name + ' is on the "1" side of its relationship with ' + R + ', so the foreign key goes in ' + R + ' (the "many" side): put ' + own + ' in ' + R + ' as a foreign key.'); return; }
+        var C = compFor(k.name, R);
+        if (C) { rules.mn = 1; notes.push(c.name + ' should not be here. ' + k.name + ' and ' + R + ' have an M:N relationship, so neither table holds the other\'s key. Make a composite table ' + plain(C) + ' instead.'); return; }
+        notes.push(c.name + ' should not be here: ' + k.name + ' does not hold the key of ' + R + '.'); return;
+      }
+      var M = K.filter(function (x) { return inList_(c.name, multiOf(x)) && own && inList_(own, x.fk); })[0];
+      if (M) { rules.multi = 1; notes.push(c.name + ' is a multivalued attribute (double oval), so it cannot be a column here. Put it in its own table ' + plain(M) + '.'); return; }
+      var X = K.filter(function (x) { return x !== k && inList_(c.name, x.cols) && !inList_(c.name, x.fk); })[0];
+      notes.push(c.name + ' does not belong in this table' + (X ? ' (it belongs in ' + X.name + ')' : '') + '.');
+    });
+    // columns that are missing
+    k.cols.forEach(function (n) {
+      if (inList_(n, names)) return;
+      if (inList_(n, k.fk) && !inList_(n, k.pk)) {
+        var R = refOf(n);
+        if (R === k.name) notes.push('Missing foreign key ' + n + '. This is a unary (recursive) relationship on ' + k.name + ', so ' + k.name + ' holds ' + n + ', which refers to ' + (own || 'the primary key') + ' of another row in the same table.');
+        else { rules.side = 1; notes.push('Missing foreign key ' + n + '. ' + k.name + ' is on the "many" side of its relationship with ' + R + ', so ' + k.name + ' must hold the primary key of ' + R + '.'); }
+      }
+      else notes.push('Missing column ' + n + '.');
+    });
+    // key marks on columns that are in the right table
+    (t.cols || []).forEach(function (c) {
+      if (!inList_(c.name, allK)) return;
+      var shouldPK = inList_(c.name, k.pk), shouldFK = inList_(c.name, k.fk);
+      if (shouldPK && !c.pk) notes.push('Underline ' + c.name + ': it is ' + (k.pk.length > 1 ? 'part of ' : '') + 'the primary key.');
+      if (!shouldPK && c.pk) notes.push(c.name + ' is not ' + (k.pk.length > 1 ? 'part of ' : '') + 'the primary key here.');
+      if (shouldFK && !c.fk) notes.push('Mark ' + c.name + ' as a foreign key: it refers to ' + (refOf(c.name) || 'its parent table') + '.');
+      if (!shouldFK && c.fk) notes.push(c.name + ' is not a foreign key here.');
+    });
+    if (td.pkOk && !(t.cols || []).some(function (c) { return c.pk; }) && k.pk.length) notes.push('No primary key is underlined.');
+    var cm = td.colsOk ? 0.5 : 0, km = td.pkOk && td.fkOk ? 0.5 : 0;
+    out.tables.push({ id: t.id, name: tName, ok: !notes.length, marks: 'Columns ' + cm + ' / 0.5 · PK and FK ' + km + ' / 0.5', notes: notes.length ? notes : ['Correct.'] });
+  });
+  // tables that are missing
+  var used = {}; Object.keys(det).forEach(function (id) { if (det[id] && det[id].ok) used[det[id].matched] = 1; });
+  K.forEach(function (k) {
+    if (used[k.name] || explained[k.name]) return;
+    if (isComp(k)) { rules.mn = 1; var p = parents(k); out.general.push('Missing composite table ' + plain(k) + ' for the M:N relationship between ' + p.join(' and ') + '.'); }
+    else if (multiOf(k).length) { rules.multi = 1; out.general.push('Missing table ' + plain(k) + ' for the multivalued attribute ' + multiOf(k).join(', ') + ' of ' + parents(k).join(', ') + '.'); }
+    else out.general.push('Missing table ' + plain(k) + '.');
+  });
+  var R2 = [];
+  if (rules.side) R2.push('Rule: in a 1:M relationship the foreign key always goes in the table on the "many" (M) side, never on the "1" side.');
+  if (rules.mn) R2.push('Rule: every M:N relationship becomes its own composite table. Its primary key is the primary keys of both parent tables, and each one is also a foreign key.');
+  if (rules.multi) R2.push('Rule: a multivalued attribute becomes its own table with the parent\'s primary key plus the attribute, both underlined as the primary key.');
+  if (rules.extra && penX && KEY.marking && KEY.marking.schemaCols) out.general.push(rules.extra + ' table(s) did not match any model table, so ' + (rules.extra * 0.5) + ' was taken off the columns mark.');
+  out.general = R2.concat(out.general);
+  return out;
 }
 
 function schemaText_(k) {
@@ -996,6 +1092,31 @@ function summary_(g) {
 }
 
 if (typeof module !== 'undefined') module.exports = { gradeAnswer_: gradeAnswer_, modelAnswer_: modelAnswer_, summary_: summary_, dashboardData_: dashboardData_, computeIntegrity_: computeIntegrity_, maxMarks_: maxMarks_, init_: init_ };
+
+/* One-off (11 Dec 2026): re-mark "Schema tables: correct columns" for every submission with the current AnswerKey.
+   Run remarkSchemaColumns to SEE the changes in the Execution log. Run remarkSchemaColumnsSAVE to write them.
+   Only that column changes; Schema and Total move by the same amount, so other manual edits are kept. */
+function remarkSchemaColumns() { return remarkSchemaCols_(false); }
+function remarkSchemaColumnsSAVE() { return remarkSchemaCols_(true); }
+function remarkSchemaCols_(save) {
+  init_();
+  var sh = sheet_(SHEET_SUBMISSIONS), n = sh.getLastRow() - 1; if (n < 1) return 'No submissions.';
+  var vals = sh.getRange(2, 1, n, HEADERS.length).getValues();
+  var ci = 7 + CATS.map(function (c) { return c[0]; }).indexOf('schemaCols');
+  var r2 = function (x) { return Math.round(x * 100) / 100; }, lines = [], count = 0;
+  vals.forEach(function (r, i) {
+    if (!r[2]) return;
+    var g; try { g = gradeAnswer_(JSON.parse(r[HEADERS.length - 1]), ANSWER_KEY); } catch (e) { lines.push('Row ' + (i + 2) + ' ' + r[2] + ': answer could not be read'); return; }
+    var nw = g.cats.schemaCols.score, old = Number(r[ci]) || 0, d = r2(nw - old);
+    if (!d) return;
+    count++;
+    var F = r2((Number(r[5]) || 0) + d), G = r2((Number(r[6]) || 0) + d);
+    lines.push(['Row ' + (i + 2), r[2], r[1], r[3], 'cols ' + old + '>' + nw, 'schema ' + r[5] + '>' + F, 'total ' + r[6] + '>' + G].join(' | '));
+    if (save) { sh.getRange(i + 2, ci + 1).setValue(nw); sh.getRange(i + 2, 6).setValue(F); sh.getRange(i + 2, 7).setValue(G); }
+  });
+  var msg = (save ? 'SAVED ' : 'PREVIEW (nothing saved) ') + count + ' rows change\n' + lines.join('\n');
+  Logger.log(msg); return msg;
+}
 
 /* ---------- Penalties (lecturer-decided mark deductions) ----------
    Tab "Penalties": Matric No | Name | Section | Marks deducted | Reason | Total before | Total after
