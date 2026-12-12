@@ -709,6 +709,8 @@ function gradeAnswer_(ans, KEY) {
     // On a composite entity the parent keys are drawn as its key attributes: they are expected, not extra
     if (r.assoc && entById[r.a] && entById[r.b]) {
       var pk = {}; [entById[r.a], entById[r.b]].forEach(function (e) { (e.attrs || []).forEach(function (a) { if (a.key) pk[up_(a.name)] = 1; }); });
+      // the model keys of the parents too, so a key the student forgot to underline on the parent is not penalised twice. ros, 13 Dec 2026
+      [up_(entById[r.a].name), up_(entById[r.b].name)].forEach(function (n) { ((KEY.entities[n] || {}).key || []).forEach(function (x) { pk[up_(x)] = 1; }); });
       rattrs = rattrs.filter(function (n) { return !pk[up_(n)]; });
     }
     if (idx < 0) {
@@ -890,14 +892,23 @@ function explainCheck_(e, KEY) {
   var text = norm(a), words = text.trim() ? text.trim().split(' ').length : 0;
   if (e && e.pasted) { out.why = 'The answer was pasted, not typed.'; return out; }
   if (words < 10) { out.why = 'The answer is too short (at least 10 words).'; return out; }
+  // Only words that belong to this case study count. Everyday words that also fit other cases
+  // (name, address, has, place...) are left out, so an answer about another case gets no mark. ros, 12 Dec 2026
+  var generic = ['name', 'address', 'location', 'position', 'quantity', 'telephone', 'description', 'has', 'place'].concat(KEY.explainGenericWords || []);
   var names = Object.keys(KEY.entities);
   KEY.schema.forEach(function (t) { names.push(t.name); t.cols.forEach(function (c) { names.push(c); }); });
   KEY.relationships.forEach(function (k) { names.push(k.name); if (k.composite) names.push(k.composite); });
+  names = names.filter(function (n) { return generic.indexOf(String(n).toLowerCase()) < 0; });
   var flat = text.replace(/ /g, '');
-  var onCase = names.some(function (n) { var m = norm(n); return m.trim().length > 2 && (text.indexOf(m) >= 0 || flat.indexOf(m.replace(/ /g, '')) >= 0); });
+  // a name may be followed by a plural s ("workers", "branches")
+  var onCase = names.some(function (n) { var m = norm(n).trim(); if (m.length < 3) return false;
+    return new RegExp(' ' + m.replace(/ /g, ' ?') + '(s|es)? ').test(text) || (m.indexOf(' ') > 0 && flat.indexOf(m.replace(/ /g, '')) >= 0); });
   if (!onCase) { out.why = 'It does not name any entity, table or attribute from the case study.'; return out; }
   var terms = ['one', 'many', '1:m', 'm:n', '1:1', 'cardinality', 'optional', 'mandatory', 'circle', 'participat', 'key', 'unique', 'identif', 'attribute',
     'multivalued', 'recursive', 'unary', 'composite', 'table', 'column', 'primary', 'foreign', 'pk', 'fk', 'references', 'refer', 'relationship', 'entity'];
+  // plain words with the same meaning (optional / many / linking), ros, 13 Dec 2026
+  var plain = ['may or may not', 'may not', 'not all', 'not a must', 'does not have to', 'a lot of', 'connect'];
+  if (plain.some(function (w) { return text.indexOf(' ' + w) >= 0; })) { out.ok = true; return out; }
   if (!terms.some(function (w) { return w.length <= 3 ? text.indexOf(' ' + w + ' ') >= 0 : text.indexOf(w) >= 0; })) { out.why = 'It does not explain using ERD or schema ideas (cardinality, keys, tables...).'; return out; }
   out.ok = true; return out;
 }
