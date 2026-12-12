@@ -1645,7 +1645,7 @@ async function buildReport(r, cfg) {
   const pen = r.result && r.result.penalty;
   if (pen) {
     doc.setTextColor(200, 0, 0); doc.setFont('times', 'bold'); doc.setFontSize(12);
-    try { doc.addImage(MUFFIN_PNG, 'PNG', (W - 14) / 2, 188, 14, 14); } catch (e) { }
+    try { doc.addImage(MUFFIN_PNG, 'PNG', (W - 18) / 2, 186.5, 18, 18); } catch (e) { }
     doc.splitTextToSize(`Penalty: ${pen.reason || 'Marks deducted by the lecturer'} (-${pen.marks} marks)`, 154).forEach((ln, i) => doc.text(ln, W / 2, 208 + i * 5.5, { align: 'center' }));
     doc.setTextColor(0, 0, 0); doc.setFont('times', 'normal');
   }
