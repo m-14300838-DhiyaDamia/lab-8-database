@@ -890,11 +890,17 @@ function explainCheck_(e, KEY) {
   var text = norm(a), words = text.trim() ? text.trim().split(' ').length : 0;
   if (e && e.pasted) { out.why = 'The answer was pasted, not typed.'; return out; }
   if (words < 10) { out.why = 'The answer is too short (at least 10 words).'; return out; }
+  // Only words that belong to this case study count. Everyday words that also fit other cases
+  // (name, address, has, place...) are left out, so an answer about another case gets no mark. ros, 12 Dec 2026
+  var generic = ['name', 'address', 'location', 'position', 'quantity', 'telephone', 'description', 'has', 'place'].concat(KEY.explainGenericWords || []);
   var names = Object.keys(KEY.entities);
   KEY.schema.forEach(function (t) { names.push(t.name); t.cols.forEach(function (c) { names.push(c); }); });
   KEY.relationships.forEach(function (k) { names.push(k.name); if (k.composite) names.push(k.composite); });
+  names = names.filter(function (n) { return generic.indexOf(String(n).toLowerCase()) < 0; });
   var flat = text.replace(/ /g, '');
-  var onCase = names.some(function (n) { var m = norm(n); return m.trim().length > 2 && (text.indexOf(m) >= 0 || flat.indexOf(m.replace(/ /g, '')) >= 0); });
+  // a name may be followed by a plural s ("workers", "branches")
+  var onCase = names.some(function (n) { var m = norm(n).trim(); if (m.length < 3) return false;
+    return new RegExp(' ' + m.replace(/ /g, ' ?') + '(s|es)? ').test(text) || (m.indexOf(' ') > 0 && flat.indexOf(m.replace(/ /g, '')) >= 0); });
   if (!onCase) { out.why = 'It does not name any entity, table or attribute from the case study.'; return out; }
   var terms = ['one', 'many', '1:m', 'm:n', '1:1', 'cardinality', 'optional', 'mandatory', 'circle', 'participat', 'key', 'unique', 'identif', 'attribute',
     'multivalued', 'recursive', 'unary', 'composite', 'table', 'column', 'primary', 'foreign', 'pk', 'fk', 'references', 'refer', 'relationship', 'entity'];
