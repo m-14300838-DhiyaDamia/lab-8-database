@@ -1782,6 +1782,12 @@ async function loadLive() {
     });
   } catch (e) {}
 }
+// Google Drive share link -> player link (same rule as answerVideo_ in Code.gs)
+function driveVideo(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  const m = v.match(/\/d\/([\w-]{20,})/) || v.match(/[?&]id=([\w-]{20,})/);
+  return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : (/^https:\/\//.test(v) ? v : '');
+}
 function renderDash(d, s) {
   const weak = d.cats.slice().sort((a, b) => a.pct - b.pct);
   const maxBin = Math.max(1, ...d.bins);
@@ -1797,6 +1803,7 @@ function renderDash(d, s) {
         ${[['LAB_OPEN', d.sectionsOpen ? 'Lab open (master switch for all Sections)' : 'Lab open for students'], ['RELEASE_ANSWERS', 'Release answers and reviews'], ['SHOW_LEADERBOARD', 'Show leaderboard to students']].map(([k, t]) => `<div class="sw"><span>${t}</span><button class="switch ${s[k] ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}"></button></div>`).join('')}
         <h3 style="margin-top:18px">Score distribution (% of full marks)</h3>
         <div class="hist">${d.bins.map((n, i) => `<div title="${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${n} students"><span>${n || ''}</span><i style="height:${n / maxBin * 140}px"></i><span>${i * 10}</span></div>`).join('')}</div></div>
+      ${driveVideo(s.ANSWER_VIDEO) ? `<div class="card" style="grid-column:1/-1"><h3>🎬 Answer video</h3><p class="muted" style="font-size:13px;margin:4px 0 0">${s.RELEASE_ANSWERS ? 'Students can see this video on their result page now.' : 'Students will see this video on their result page once you turn on "Release answers and reviews".'} The link is in the ANSWER_VIDEO row of the Settings tab.</p><div class="vidbox" style="max-width:760px"><iframe src="${esc(driveVideo(s.ANSWER_VIDEO))}" title="Lab 8 answer video" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe></div><p class="muted" style="font-size:13px;margin:8px 0 0"><a href="${esc(driveVideo(s.ANSWER_VIDEO).replace(/\/preview$/, '/view'))}" target="_blank" rel="noopener" style="color:var(--pinkD);font-weight:700">Open it in a new tab</a></p></div>` : ''}
       <div class="card" style="grid-column:1/-1"><h3>Integrity check</h3><p class="muted" style="font-size:13px;margin:4px 0 10px">These are signs to look into, not proof that a student used AI or cheated. Click a student below to see why they were flagged and read their own-words explanations. A short chat with the student during discussion is the best check.</p>
         <div style="display:flex;gap:18px;flex-wrap:wrap;font-weight:800">${['Green', 'Yellow', 'Red'].map(k => `<span><span class="idot ${k}"></span>${k}: ${d.integrity[k]}</span>`).join('')}</div>
         <p class="muted" style="font-size:13px;margin:8px 0 0">Green: nothing unusual. Yellow: a few signs, worth a look. Red: strong signs, such as automation software, script clicks, or a high mark in a few minutes.</p></div>
