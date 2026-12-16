@@ -804,7 +804,7 @@ function gradeAnswer_(ans, KEY) {
   var bestS = null;
   var sm = KEY.marking.schema || {}, bestOf = sm.bestOf || KEY.schema.length, minFK = Math.min(bestOf, sm.minWithFK || 0);
   variants.forEach(function (tables) {
-    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK);
+    var s = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK, pen);
     // tables without any FK can fill at most (bestOf - minWithFK) of the counted places
     s.correct = Math.min(bestOf, s.correctFK + Math.min(s.correctPlain, bestOf - minFK));
     if (!bestS || s.correct > bestS.correct) bestS = s;
@@ -812,7 +812,7 @@ function gradeAnswer_(ans, KEY) {
   raw.schema = bestS.correct;
   if (KEY.marking.schemaCols) {
     var bestN = null;
-    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
+    variants.forEach(function (tables) { var s2 = gradeSchema_(sch.tables || [], tables, KEY.schemaRequireFK, KEY.schemaColsIgnoreFK, pen); if (!bestN || s2.colsOk + s2.keysOk > bestN.colsOk + bestN.keysOk) bestN = s2; });
     bestS = bestN;
     raw.schemaCols = pen ? Math.max(0, bestS.colsOk - bestS.extraTables) : bestS.colsOk;
     raw.schemaKeys = bestS.keysOk;
@@ -902,7 +902,7 @@ function explainCheck_(e, KEY) {
   out.ok = true; return out;
 }
 
-function gradeSchema_(studentTables, keyTables, requireFK, looseCols) {
+function gradeSchema_(studentTables, keyTables, requireFK, looseCols, penExtras) {
   var st = studentTables.map(function (t) {
     var cols = [], seen = {};
     (t.cols || []).forEach(function (c) { var k = lc_(c.name); if (!seen[k]) { seen[k] = 1; cols.push(c); } });
@@ -927,14 +927,16 @@ function gradeSchema_(studentTables, keyTables, requireFK, looseCols) {
     var hits = names.filter(function (n) { return inList_(n, k.cols); }).length;
     var extras = names.filter(function (n) { return !inList_(n, k.cols.concat(k.optional || [])); });
     var missingCols = k.cols.filter(function (n) { return !inList_(n, names); });
-    var colScore = Math.max(0, (hits - extras.length) / k.cols.length);
+    // penaliseExtras false = a column that is not in the model table does not cancel a correct one. ros, 16 Dec 2026
+    var penCols = penExtras !== false;
+    var colScore = Math.max(0, (hits - (penCols ? extras.length : 0)) / k.cols.length);
     if (looseCols) {
       // "Correct columns" ignores foreign keys that are not part of the primary key (those are marked under PK and FK)
       var fkOnly = (k.fk || []).filter(function (n) { return !inList_(n, k.pk); });
       var kc = k.cols.filter(function (n) { return !inList_(n, fkOnly); });
       var sc = t.cols.filter(function (c) { return !inList_(c.name, fkOnly) && !(c.fk && !c.pk && !inList_(c.name, kc)); }).map(function (c) { return c.name; });
       var h2 = sc.filter(function (n) { return inList_(n, kc); }).length, x2 = sc.filter(function (n) { return !inList_(n, kc.concat(k.optional || [])); }).length;
-      colScore = kc.length ? Math.max(colScore, (h2 - x2) / kc.length) : colScore;
+      colScore = kc.length ? Math.max(colScore, (h2 - (penCols ? x2 : 0)) / kc.length) : colScore;
     }
     var pkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.pk; }).map(function (c) { return c.name; }), k.pk);
     var fkOk = p.jac >= 0.5 && sameSet_(t.cols.filter(function (c) { return c.fk; }).map(function (c) { return c.name; }), k.fk);
@@ -987,7 +989,7 @@ function schemaFeedback_(studentTables, det, KEY) {
         notes.push('This table is not in the model answer, so it gets no marks' + (penX ? ' (and 0.5 is taken off the columns mark).' : '.') + (hint ? ' ' + hint : ''));
         out.tables.push({ id: t.id, name: tName, ok: false, marks: 'Columns 0 / 0.5 · PK and FK 0 / 0.5', notes: notes }); return;
       }
-      notes.push('The columns are too different from ' + same.name + ' in the model answer, so this table could not be matched and gets no marks (and 0.5 is taken off the columns mark). The model is ' + plain(same) + '.');
+      notes.push('The columns are too different from ' + same.name + ' in the model answer, so this table could not be matched and gets no marks' + (penX ? ' (and 0.5 is taken off the columns mark)' : '') + '. The model is ' + plain(same) + '.');
       k = same; td = { pkOk: false, fkOk: false, colsOk: false }; explained[k.name] = 1;
     } else k = byName[td.matched];
     if (!k) return;
